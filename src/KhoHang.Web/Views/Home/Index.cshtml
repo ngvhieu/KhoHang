@@ -1,0 +1,247 @@
+@model DashboardVm
+@{
+    ViewData["Title"] = "Tổng quan";
+    var canSeeCost = User.IsInAnyRole(Roles.CostViewers);
+    var canEditDocs = User.IsInAnyRole(Roles.DocEditors);
+    var in30 = Model.Daily.Sum(d => d.In);
+    var out30 = Model.Daily.Sum(d => d.Out);
+    var topMax = Model.TopIssued.Count > 0 ? Model.TopIssued.Max(t => t.Qty) : 1;
+}
+
+@section Actions {
+    @if (canEditDocs)
+    {
+        <a asp-controller="GoodsReceipts" asp-action="Create" class="btn btn-outline-primary"><i class="bi bi-box-arrow-in-down"></i> Lập phiếu nhập</a>
+        <a asp-controller="GoodsIssues" asp-action="Create" class="btn btn-primary"><i class="bi bi-box-arrow-up"></i> Lập phiếu xuất</a>
+    }
+}
+
+<div class="kh-figures">
+    <a class="kh-figure @(Model.PendingCount > 0 ? "is-due" : "")" asp-controller="GoodsReceipts" asp-action="Index" asp-route-status="Pending">
+        <div class="kh-figure-label">Phiếu chờ duyệt</div>
+        <div class="kh-figure-value">@Model.PendingCount</div>
+    </a>
+    <div class="kh-figure @(Model.ApprovedCount > 0 ? "is-due" : "")">
+        <div class="kh-figure-label">Đã duyệt, chờ ghi sổ</div>
+        <div class="kh-figure-value">@Model.ApprovedCount</div>
+        @if (Model.InTransitCount > 0) { <div class="kh-figure-note">@Model.InTransitCount phiếu chuyển kho đang trên đường</div> }
+    </div>
+    <div class="kh-figure">
+        <div class="kh-figure-label">Phiếu lập hôm nay</div>
+        <div class="kh-figure-value">@Model.TodayDocs</div>
+    </div>
+    <div class="kh-figure">
+        <div class="kh-figure-label">Giá trị tồn kho</div>
+        @if (canSeeCost)
+        {
+            <div class="kh-figure-value">@Fmt.Money(Model.StockValue)<small> đ</small></div>
+        }
+        else
+        {
+            <div class="kh-figure-value text-secondary">—</div>
+        }
+        <div class="kh-figure-note">@Fmt.Num(Model.ProductCount) mặt hàng đang dùng</div>
+    </div>
+</div>
+
+<div class="row g-3 mb-3">
+    <div class="col-xl-8">
+        <div class="card h-100">
+            <div class="card-header d-flex align-items-center">
+                <span class="me-auto">Cần xử lý</span>
+                @if (Model.TaskTotal > Model.Tasks.Count) { <span class="small fw-normal text-secondary">@Model.Tasks.Count / @Model.TaskTotal phiếu</span> }
+            </div>
+            @if (Model.Tasks.Count == 0)
+            {
+                <div class="kh-empty">Không có phiếu nào đang chờ. Phiếu gửi duyệt, chờ ghi sổ hoặc đang vận chuyển sẽ hiện ở đây.</div>
+            }
+            else
+            {
+                <div class="table-responsive">
+                    <table class="table table-hover mb-0">
+                        <thead><tr><th>Số phiếu</th><th>Loại</th><th>Kho</th><th>Ngày</th><th>Việc tiếp theo</th></tr></thead>
+                        <tbody>
+                        @foreach (var t in Model.Tasks)
+                        {
+                            <tr>
+                                <td><a asp-controller="@t.Controller" asp-action="Details" asp-route-id="@t.Id">@t.No</a></td>
+                                <td>@t.Kind</td>
+                                <td>@t.Where</td>
+                                <td>@Fmt.Date(t.Date)</td>
+                                <td><span class="status-pill @(t.NeedsApproval ? "status-pending" : "status-approved")">@t.Step</span></td>
+                            </tr>
+                        }
+                        </tbody>
+                    </table>
+                </div>
+            }
+        </div>
+    </div>
+    <div class="col-xl-4 d-flex flex-column gap-3">
+        <div class="card">
+            <div class="card-header">Dưới mức tối thiểu</div>
+            @if (Model.LowStock.Count == 0)
+            {
+                <div class="kh-empty">Mọi mặt hàng đều trên mức tối thiểu.</div>
+            }
+            else
+            {
+                <ul class="kh-list">
+                    @foreach (var r in Model.LowStock)
+                    {
+                        var pct = r.MinStock == 0 ? 100 : (int)Math.Min(100, r.OnHand * 100 / r.MinStock);
+                        <li>
+                            <div class="kh-list-main">
+                                <div class="d-flex justify-content-between gap-2">
+                                    <a asp-controller="Inventory" asp-action="StockCard" asp-route-productId="@r.ProductId" class="kh-list-title">@r.Sku</a>
+                                    <span class="num small"><strong class="text-danger">@Fmt.Num(r.OnHand)</strong> / @Fmt.Num(r.MinStock) @r.UnitName</span>
+                                </div>
+                                <div class="kh-list-sub text-truncate mb-1">@r.Name</div>
+                                <div class="kh-bar is-low"><span style="width:@(Math.Max(2, pct))%"></span></div>
+                            </div>
+                        </li>
+                    }
+                </ul>
+            }
+        </div>
+        <div class="card">
+            <div class="card-header d-flex align-items-center">
+                <span class="me-auto">Lô hết hạn trong 30 ngày</span>
+                <a asp-controller="Inventory" asp-action="Index" asp-route-expiringOnly="true" class="small fw-normal">Xem tồn theo hạn dùng</a>
+            </div>
+            @if (Model.Expiring.Count == 0)
+            {
+                <div class="kh-empty">Không có lô nào hết hạn trong 30 ngày tới.</div>
+            }
+            else
+            {
+                <ul class="kh-list">
+                    @foreach (var r in Model.Expiring)
+                    {
+                        var days = (r.ExpDate - DateTime.Today).Days;
+                        <li>
+                            <div class="kh-list-main">
+                                <div class="kh-list-title" title="@r.Name">@r.Sku, lô @r.LotNo</div>
+                                <div class="kh-list-sub">Kho @r.WarehouseCode, còn @Fmt.Num(r.Qty), hạn @Fmt.Date(r.ExpDate)</div>
+                            </div>
+                            <span class="status-pill @(days < 0 ? "status-cancelled" : "status-pending")">@(days < 0 ? "Đã hết hạn" : days == 0 ? "Hết hạn hôm nay" : $"Còn {days} ngày")</span>
+                        </li>
+                    }
+                </ul>
+            }
+        </div>
+    </div>
+</div>
+
+<div class="row g-3 mb-3">
+    <div class="col-xl-8">
+        <div class="card h-100">
+            <div class="card-header d-flex flex-wrap align-items-center gap-3">
+                <span class="me-auto">Nhập và xuất 30 ngày qua</span>
+                <span class="small fw-normal"><span class="d-inline-block me-1 align-middle" style="width:10px;height:10px;background:#1f4fa3"></span>Nhập @Fmt.Num(in30)</span>
+                <span class="small fw-normal"><span class="d-inline-block me-1 align-middle" style="width:10px;height:10px;background:#9aa39f"></span>Xuất @Fmt.Num(out30)</span>
+            </div>
+            <div class="card-body">
+                <div style="position:relative;height:240px">
+                    <canvas id="move-chart" role="img" aria-label="Số lượng nhập và xuất theo ngày trong 30 ngày qua"></canvas>
+                </div>
+            </div>
+        </div>
+    </div>
+    <div class="col-xl-4">
+        <div class="card h-100">
+            <div class="card-header">Xuất nhiều nhất 30 ngày</div>
+            @if (Model.TopIssued.Count == 0)
+            {
+                <div class="kh-empty">Chưa có phiếu xuất nào được ghi sổ trong 30 ngày qua.</div>
+            }
+            else
+            {
+                <ul class="kh-list">
+                    @foreach (var t in Model.TopIssued)
+                    {
+                        <li>
+                            <div class="kh-list-main">
+                                <div class="d-flex justify-content-between gap-2">
+                                    <a asp-controller="Inventory" asp-action="StockCard" asp-route-productId="@t.ProductId" class="kh-list-title">@t.Sku</a>
+                                    <span class="num small"><strong>@Fmt.Num(t.Qty)</strong> @t.UnitName</span>
+                                </div>
+                                <div class="kh-list-sub text-truncate mb-1">@t.Name</div>
+                                <div class="kh-bar"><span style="width:@((int)Math.Max(2, t.Qty * 100 / topMax))%"></span></div>
+                            </div>
+                        </li>
+                    }
+                </ul>
+            }
+        </div>
+    </div>
+</div>
+
+<div class="card">
+    <div class="card-header d-flex align-items-center">
+        <span class="me-auto">Biến động tồn gần đây</span>
+        <a asp-controller="Inventory" asp-action="StockCard" class="small fw-normal">Mở thẻ kho</a>
+    </div>
+    <div class="table-responsive">
+        <table class="table table-hover mb-0">
+            <thead><tr><th>Chứng từ</th><th>Ngày</th><th>Mã hàng</th><th>Tên hàng</th><th class="num">Số lượng</th></tr></thead>
+            <tbody>
+            @foreach (var r in Model.Recent)
+            {
+                var route = Fmt.RefRoute(r.RefType);
+                <tr>
+                    <td><a asp-controller="@route.Controller" asp-action="@route.Action" asp-route-id="@r.RefId">@r.RefNo</a></td>
+                    <td>@Fmt.Date(r.Date)</td>
+                    <td class="kh-code">@r.Sku</td>
+                    <td>@r.Name</td>
+                    <td class="num fw-semibold @(r.QtyChange < 0 ? "text-danger" : "text-success")">@(r.QtyChange > 0 ? "+" : "")@Fmt.Num(r.QtyChange)</td>
+                </tr>
+            }
+            @if (Model.Recent.Count == 0)
+            {
+                <tr><td colspan="5" class="kh-empty">Chưa có biến động nào. Tồn kho thay đổi khi phiếu nhập, xuất, chuyển kho hoặc kiểm kê được ghi sổ.</td></tr>
+            }
+            </tbody>
+        </table>
+    </div>
+</div>
+
+@section Scripts {
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@@4.4.1/dist/chart.umd.min.js"></script>
+    <script>
+        (function () {
+            const el = document.getElementById('move-chart');
+            if (!el || !window.Chart) return;
+            const labels = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(Model.Daily.Select(d => d.Date.ToString("dd/MM"))));
+            const inData = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(Model.Daily.Select(d => d.In)));
+            const outData = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(Model.Daily.Select(d => d.Out)));
+            const nf = new Intl.NumberFormat('vi-VN');
+            const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+            Chart.defaults.font.family = getComputedStyle(document.body).fontFamily;
+            Chart.defaults.color = '#5b6663';
+            new Chart(el, {
+                type: 'bar',
+                data: {
+                    labels: labels,
+                    datasets: [
+                        { label: 'Nhập', data: inData, backgroundColor: '#1f4fa3', maxBarThickness: 12 },
+                        { label: 'Xuất', data: outData, backgroundColor: '#9aa39f', maxBarThickness: 12 }
+                    ]
+                },
+                options: {
+                    animation: reduce ? false : { duration: 300 },
+                    maintainAspectRatio: false,
+                    interaction: { mode: 'index', intersect: false },
+                    plugins: {
+                        legend: { display: false },
+                        tooltip: { backgroundColor: '#1d2321', cornerRadius: 3, callbacks: { label: function (c) { return ' ' + c.dataset.label + ': ' + nf.format(c.parsed.y); } } }
+                    },
+                    scales: {
+                        x: { grid: { display: false }, border: { color: '#1d2321' }, ticks: { maxRotation: 0, autoSkipPadding: 14 } },
+                        y: { beginAtZero: true, grid: { color: '#e8ebe7' }, border: { display: false }, ticks: { callback: function (v) { return nf.format(v); } } }
+                    }
+                }
+            });
+        })();
+    </script>
+}

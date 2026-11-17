@@ -1,0 +1,34 @@
+@model List<Warehouse>
+@{
+    ViewData["Title"] = "Kho và vị trí";
+    var canEdit = User.IsInAnyRole(Roles.CatalogEditors);
+}
+@section Actions {
+    @if (canEdit)
+    {
+        <a asp-action="Create" class="btn btn-primary"><i class="bi bi-plus-lg"></i> Thêm kho</a>
+    }
+}
+<div class="card">
+    <table class="table table-hover mb-0">
+        <thead><tr><th>Mã kho</th><th>Tên kho</th><th>Địa chỉ</th><th class="num">Số vị trí</th><th>Trạng thái</th><th></th></tr></thead>
+        <tbody>
+        @foreach (var w in Model)
+        {
+            <tr>
+                <td>@w.Code</td>
+                <td>@w.Name</td>
+                <td>@w.Address</td>
+                <td class="num">@w.Locations.Count(l => l.IsActive)</td>
+                <td>@(w.IsActive ? "Đang dùng" : "Ngừng dùng")</td>
+                <td class="text-end">
+                    @if (canEdit)
+                    {
+                        <a asp-action="Edit" asp-route-id="@w.Id" class="btn btn-sm btn-outline-secondary"><i class="bi bi-pencil"></i> Sửa, vị trí</a>
+                    }
+                </td>
+            </tr>
+        }
+        </tbody>
+    </table>
+</div>

@@ -1,0 +1,63 @@
+@model StockAdjustment
+@{
+    ViewData["Title"] = $"Phiếu điều chỉnh {Model.AdjustmentNo}";
+    var canSeeCost = User.IsInAnyRole(Roles.CostViewers);
+    var countNo = ViewBag.CountNo as string;
+}
+
+<div class="d-flex flex-wrap gap-2 mb-3 d-print-none">
+    @if (Model.StockCountId != null)
+    {
+        <a asp-controller="StockCounts" asp-action="Details" asp-route-id="@Model.StockCountId" class="btn btn-light"><i class="bi bi-arrow-left"></i> Đợt kiểm kê @countNo</a>
+    }
+    <div class="me-auto"></div>
+    <button type="button" class="btn btn-outline-secondary" onclick="window.print()"><i class="bi bi-printer"></i> In</button>
+</div>
+
+<div class="card mb-3">
+    <div class="card-body">
+        <h2 class="h4 text-center d-none d-print-block mb-3">PHIẾU ĐIỀU CHỈNH TỒN KHO</h2>
+        <div class="row g-3">
+            <div class="col-md-3"><div class="text-secondary small">Số phiếu</div><div class="fw-semibold">@Model.AdjustmentNo</div></div>
+            <div class="col-md-3"><div class="text-secondary small">Ngày</div><div>@Fmt.Date(Model.AdjustmentDate)</div></div>
+            <div class="col-md-3"><div class="text-secondary small">Kho</div><div>@Model.Warehouse?.Code - @Model.Warehouse?.Name</div></div>
+            <div class="col-md-3"><div class="text-secondary small">Trạng thái</div><div>@Fmt.StatusBadge(Model.Status)</div></div>
+            <div class="col-md-6"><div class="text-secondary small">Diễn giải</div><div>@Model.Note</div></div>
+            <div class="col-md-6"><div class="text-secondary small">Người lập, thời điểm ghi sổ</div><div>@Model.CreatedByUser?.FullName, @Fmt.DateTimeLocal(Model.PostedAt)</div></div>
+        </div>
+    </div>
+</div>
+
+<div class="card">
+    <div class="table-responsive">
+    <table class="table mb-0">
+        <thead>
+        <tr>
+            <th>#</th><th>Mã hàng</th><th>Tên hàng</th><th>Vị trí</th><th>Lô</th><th>ĐVT</th><th class="num">Tăng / giảm</th>
+            @if (canSeeCost) { <th class="num">Đơn giá vốn</th><th class="num">Giá trị</th> }
+        </tr>
+        </thead>
+        <tbody>
+        @{ var no = 0; }
+        @foreach (var l in Model.Lines.OrderBy(x => x.Id))
+        {
+            no++;
+            <tr>
+                <td>@no</td>
+                <td class="kh-code">@l.Product?.Sku</td>
+                <td>@l.Product?.Name</td>
+                <td>@(l.Location?.Code ?? "—")</td>
+                <td>@l.Lot?.LotNo</td>
+                <td>@l.Product?.Unit?.Name</td>
+                <td class="num fw-semibold @(l.QtyChange > 0 ? "text-success" : "text-danger")">@(l.QtyChange > 0 ? "+" : "")@Fmt.Num(l.QtyChange)</td>
+                @if (canSeeCost) { <td class="num">@Fmt.Money(l.UnitCost)</td><td class="num">@Fmt.Money(l.QtyChange * l.UnitCost)</td> }
+            </tr>
+        }
+        </tbody>
+        @if (canSeeCost)
+        {
+            <tfoot><tr><td colspan="8" class="text-end fw-semibold">Tổng giá trị điều chỉnh</td><td class="num fw-semibold">@Fmt.Money(Model.Lines.Sum(l => l.QtyChange * l.UnitCost))</td></tr></tfoot>
+        }
+    </table>
+    </div>
+</div>

@@ -1,0 +1,131 @@
+@model GoodsIssue
+@{
+    ViewData["Title"] = $"Phiếu xuất {Model.IssueNo}";
+    var isEditor = User.IsInAnyRole(Roles.DocEditors);
+    var isApprover = User.IsInAnyRole(Roles.Approvers);
+    var available = ViewBag.Available as Dictionary<int, decimal>;
+    var total = Model.Lines.Sum(l => l.Qty * l.UnitPrice);
+}
+
+<div class="d-flex flex-wrap gap-2 mb-3 d-print-none">
+    <a asp-action="Index" class="btn btn-light"><i class="bi bi-arrow-left"></i> Danh sách</a>
+    <div class="me-auto"></div>
+
+    @if (Model.Status == DocStatus.Draft && isEditor)
+    {
+        <a asp-action="Edit" asp-route-id="@Model.Id" class="btn btn-outline-primary"><i class="bi bi-pencil"></i> Sửa</a>
+        <form asp-action="Submit" asp-route-id="@Model.Id" method="post"><button class="btn btn-primary"><i class="bi bi-send"></i> Gửi duyệt</button></form>
+        <form asp-action="Delete" asp-route-id="@Model.Id" method="post" onsubmit="return confirm('Xóa phiếu nháp này?')"><button class="btn btn-outline-danger"><i class="bi bi-trash"></i> Xóa</button></form>
+    }
+    @if (Model.Status == DocStatus.Pending && isApprover)
+    {
+        <form asp-action="Approve" asp-route-id="@Model.Id" method="post"><button class="btn btn-success"><i class="bi bi-check2-circle"></i> Duyệt và giữ chỗ hàng</button></form>
+        <form asp-action="Reject" asp-route-id="@Model.Id" method="post" class="d-flex gap-1">
+            <input name="reason" class="form-control" placeholder="Lý do từ chối" style="width:220px" />
+            <button class="btn btn-outline-warning"><i class="bi bi-arrow-return-left"></i> Từ chối</button>
+        </form>
+    }
+    @if (Model.Status == DocStatus.Approved && isEditor)
+    {
+        <form asp-action="Post" asp-route-id="@Model.Id" method="post" onsubmit="return confirm('Ghi sổ sẽ trừ hàng khỏi tồn kho và không sửa được nữa. Tiếp tục?')">
+            <button class="btn btn-success"><i class="bi bi-journal-check"></i> Ghi sổ (xuất kho)</button>
+        </form>
+    }
+    @if ((Model.Status is DocStatus.Draft or DocStatus.Pending or DocStatus.Approved) && isApprover)
+    {
+        <form asp-action="Cancel" asp-route-id="@Model.Id" method="post" onsubmit="return confirm('Hủy phiếu này? Hàng đang giữ chỗ (nếu có) sẽ được trả lại.')"><button class="btn btn-outline-secondary"><i class="bi bi-x-circle"></i> Hủy phiếu</button></form>
+    }
+    <button type="button" class="btn btn-outline-secondary" onclick="window.print()"><i class="bi bi-printer"></i> In</button>
+</div>
+
+<partial name="_DocSteps" model="DocStepsVm.For(Model.Status)" />
+
+<div class="card mb-3">
+    <div class="card-body">
+        <h2 class="h4 text-center d-none d-print-block mb-3">PHIẾU XUẤT KHO</h2>
+        <div class="row g-3">
+            <div class="col-md-3"><div class="text-secondary small">Số phiếu</div><div class="fw-semibold">@Model.IssueNo</div></div>
+            <div class="col-md-3"><div class="text-secondary small">Ngày xuất</div><div>@Fmt.Date(Model.IssueDate)</div></div>
+            <div class="col-md-3"><div class="text-secondary small">Kho</div><div>@Model.Warehouse?.Code - @Model.Warehouse?.Name</div></div>
+            <div class="col-md-3"><div class="text-secondary small">Trạng thái</div><div>@Fmt.StatusBadge(Model.Status)</div></div>
+            <div class="col-md-3"><div class="text-secondary small">Loại xuất</div><div>@Model.IssueType.GetDisplayName()</div></div>
+            <div class="col-md-6"><div class="text-secondary small">Khách hàng</div><div>@(Model.Customer?.Name ?? "—")</div></div>
+            <div class="col-md-3"><div class="text-secondary small">Ghi chú</div><div>@Model.Note</div></div>
+        </div>
+        @if (!string.IsNullOrEmpty(Model.RejectReason) && Model.Status == DocStatus.Draft)
+        {
+            <div class="alert alert-warning mt-3 mb-0 d-print-none">Phiếu bị trả về: @Model.RejectReason</div>
+        }
+    </div>
+</div>
+
+<div class="card mb-3">
+    <table class="table mb-0">
+        <thead>
+        <tr>
+            <th>#</th><th>Mã hàng</th><th>Tên hàng</th><th>ĐVT</th>
+            <th>@((Model.Status is DocStatus.Approved or DocStatus.Posted) ? "Lấy từ (lô, vị trí)" : "Vị trí yêu cầu")</th>
+            @if (available != null) { <th class="num d-print-none">Tồn khả dụng</th> }
+            <th class="num">Số lượng</th><th class="num">Đơn giá</th><th class="num">Thành tiền</th>
+        </tr>
+        </thead>
+        <tbody>
+        @{ var no = 0; }
+        @foreach (var l in Model.Lines)
+        {
+            no++;
+            <tr>
+                <td>@no</td>
+                <td class="kh-code">@l.Product?.Sku</td>
+                <td>@l.Product?.Name</td>
+                <td>@l.Product?.Unit?.Name</td>
+                <td class="small">
+                    @if (l.Allocations.Count > 0)
+                    {
+                        foreach (var a in l.Allocations)
+                        {
+                            <div>
+                                @(a.Inventory?.Lot?.LotNo ?? "Không lô")
+                                @if (a.Inventory?.Lot?.ExpDate != null) { <span class="text-secondary">(HSD @Fmt.Date(a.Inventory.Lot.ExpDate))</span> }
+                                tại @(a.Inventory?.Location?.Code ?? "chưa xếp vị trí"): <strong>@Fmt.Num(a.Qty)</strong>
+                            </div>
+                        }
+                    }
+                    else
+                    {
+                        <text>@(l.Location?.Code ?? "Tự chọn theo FEFO")</text>
+                    }
+                </td>
+                @if (available != null)
+                {
+                    var av = available.TryGetValue(l.ProductId, out var v) ? v : 0;
+                    <td class="num d-print-none @(av < l.Qty ? "text-danger fw-semibold" : "")">@Fmt.Num(av)</td>
+                }
+                <td class="num">@Fmt.Num(l.Qty)</td>
+                <td class="num">@Fmt.Money(l.UnitPrice)</td>
+                <td class="num">@Fmt.Money(l.Qty * l.UnitPrice)</td>
+            </tr>
+        }
+        </tbody>
+        <tfoot>
+        <tr>
+            <td colspan="@(available != null ? 8 : 7)" class="text-end fw-semibold">Tổng tiền</td>
+            <td class="num fw-semibold">@Fmt.Money(total)</td>
+        </tr>
+        </tfoot>
+    </table>
+</div>
+
+<div class="card">
+    <div class="card-body small text-secondary">
+        <div>Người lập: <span class="text-body">@Model.CreatedByUser?.FullName</span> lúc @Fmt.DateTimeLocal(Model.CreatedAt)</div>
+        @if (Model.ApprovedAt != null)
+        {
+            <div>Người duyệt: <span class="text-body">@Model.ApprovedByUser?.FullName</span> lúc @Fmt.DateTimeLocal(Model.ApprovedAt)</div>
+        }
+        @if (Model.PostedAt != null)
+        {
+            <div>Ghi sổ lúc: <span class="text-body">@Fmt.DateTimeLocal(Model.PostedAt)</span></div>
+        }
+    </div>
+</div>

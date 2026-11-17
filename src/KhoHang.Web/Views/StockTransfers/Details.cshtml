@@ -1,0 +1,180 @@
+@model StockTransfer
+@{
+    ViewData["Title"] = $"Phiếu chuyển kho {Model.TransferNo}";
+    var isEditor = User.IsInAnyRole(Roles.DocEditors);
+    var isApprover = User.IsInAnyRole(Roles.Approvers);
+    var available = ViewBag.Available as Dictionary<int, decimal>;
+    var receiving = Model.Status == DocStatus.InTransit && isEditor;
+    var shipped = Model.Status is DocStatus.InTransit or DocStatus.Posted;
+    var allAllocations = Model.Lines.SelectMany(l => l.Allocations).ToList();
+    var totalShort = Model.Status == DocStatus.Posted ? allAllocations.Sum(a => a.Qty - (a.ReceivedQty ?? a.Qty)) : 0;
+}
+
+<div class="d-flex flex-wrap gap-2 mb-3 d-print-none">
+    <a asp-action="Index" class="btn btn-light"><i class="bi bi-arrow-left"></i> Danh sách</a>
+    <div class="me-auto"></div>
+
+    @if (Model.Status == DocStatus.Draft && isEditor)
+    {
+        <a asp-action="Edit" asp-route-id="@Model.Id" class="btn btn-outline-primary"><i class="bi bi-pencil"></i> Sửa</a>
+        <form asp-action="Submit" asp-route-id="@Model.Id" method="post"><button class="btn btn-primary"><i class="bi bi-send"></i> Gửi duyệt</button></form>
+        <form asp-action="Delete" asp-route-id="@Model.Id" method="post" onsubmit="return confirm('Xóa phiếu nháp này?')"><button class="btn btn-outline-danger"><i class="bi bi-trash"></i> Xóa</button></form>
+    }
+    @if (Model.Status == DocStatus.Pending && isApprover)
+    {
+        <form asp-action="Approve" asp-route-id="@Model.Id" method="post"><button class="btn btn-success"><i class="bi bi-check2-circle"></i> Duyệt và giữ chỗ hàng</button></form>
+        <form asp-action="Reject" asp-route-id="@Model.Id" method="post" class="d-flex gap-1">
+            <input name="reason" class="form-control" placeholder="Lý do từ chối" style="width:220px" />
+            <button class="btn btn-outline-warning"><i class="bi bi-arrow-return-left"></i> Từ chối</button>
+        </form>
+    }
+    @if (Model.Status == DocStatus.Approved && isEditor)
+    {
+        <form asp-action="Ship" asp-route-id="@Model.Id" method="post"
+              onsubmit="return confirm('@(Model.IsInternalMove ? "Chuyển hàng sang vị trí mới và hoàn tất phiếu?" : "Xuất hàng khỏi kho đi? Tồn kho đi sẽ bị trừ ngay.")')">
+            <button class="btn btn-success"><i class="bi bi-truck"></i> @(Model.IsInternalMove ? "Chuyển vị trí (hoàn tất)" : "Xuất hàng (kho đi)")</button>
+        </form>
+    }
+    @if ((Model.Status is DocStatus.Draft or DocStatus.Pending or DocStatus.Approved) && isApprover)
+    {
+        <form asp-action="Cancel" asp-route-id="@Model.Id" method="post" onsubmit="return confirm('Hủy phiếu này? Hàng đang giữ chỗ (nếu có) sẽ được trả lại.')"><button class="btn btn-outline-secondary"><i class="bi bi-x-circle"></i> Hủy phiếu</button></form>
+    }
+    <button type="button" class="btn btn-outline-secondary" onclick="window.print()"><i class="bi bi-printer"></i> In</button>
+</div>
+
+<partial name="_DocSteps" model="DocStepsVm.ForTransfer(Model.Status, Model.IsInternalMove)" />
+
+<div class="card mb-3">
+    <div class="card-body">
+        <h2 class="h4 text-center d-none d-print-block mb-3">PHIẾU CHUYỂN KHO</h2>
+        <div class="row g-3">
+            <div class="col-md-3"><div class="text-secondary small">Số phiếu</div><div class="fw-semibold">@Model.TransferNo</div></div>
+            <div class="col-md-3"><div class="text-secondary small">Ngày chuyển</div><div>@Fmt.Date(Model.TransferDate)</div></div>
+            <div class="col-md-3"><div class="text-secondary small">Trạng thái</div><div>@Fmt.StatusBadge(Model.Status)</div></div>
+            <div class="col-md-3"><div class="text-secondary small">Loại</div><div>@(Model.IsInternalMove ? "Chuyển vị trí trong kho" : "Chuyển giữa hai kho")</div></div>
+            <div class="col-md-3"><div class="text-secondary small">Kho đi</div><div>@Model.FromWarehouse?.Code - @Model.FromWarehouse?.Name</div></div>
+            <div class="col-md-3"><div class="text-secondary small">Kho đến</div><div>@Model.ToWarehouse?.Code - @Model.ToWarehouse?.Name</div></div>
+            <div class="col-md-6"><div class="text-secondary small">Ghi chú</div><div>@Model.Note</div></div>
+            @if (!string.IsNullOrEmpty(Model.ReceiveNote))
+            {
+                <div class="col-12"><div class="text-secondary small">Ghi chú khi nhận</div><div>@Model.ReceiveNote</div></div>
+            }
+        </div>
+        @if (!string.IsNullOrEmpty(Model.RejectReason) && Model.Status == DocStatus.Draft)
+        {
+            <div class="alert alert-warning mt-3 mb-0 d-print-none">Phiếu bị trả về: @Model.RejectReason</div>
+        }
+        @if (totalShort > 0)
+        {
+            <div class="alert alert-danger mt-3 mb-0"><i class="bi bi-exclamation-triangle"></i> Kho đến nhận thiếu tổng cộng <strong>@Fmt.Num(totalShort)</strong> so với số đã xuất. Quản lý kho cần xử lý chênh lệch.</div>
+        }
+    </div>
+</div>
+
+<form asp-action="Receive" asp-route-id="@Model.Id" method="post" id="receive-form">
+<div class="card mb-3">
+    @if (receiving)
+    {
+        <div class="card-header bg-white fw-semibold"><i class="bi bi-box-arrow-in-down"></i> Kho đến xác nhận số thực nhận</div>
+    }
+    <div class="table-responsive">
+    <table class="table mb-0">
+        <thead>
+        <tr>
+            <th>#</th><th>Mã hàng</th><th>Tên hàng</th><th>ĐVT</th>
+            <th>@(shipped || Model.Status == DocStatus.Approved ? "Lấy từ (lô, vị trí)" : "Lấy từ vị trí")</th>
+            <th>Cất vào</th>
+            @if (available != null) { <th class="num d-print-none">Tồn khả dụng</th> }
+            <th class="num">Số lượng</th>
+            @if (shipped) { <th class="num" style="width:150px">Thực nhận</th><th class="num">Chênh lệch</th> }
+        </tr>
+        </thead>
+        <tbody>
+        @{ var no = 0; }
+        @foreach (var l in Model.Lines)
+        {
+            no++;
+            var parts = l.Allocations.Count > 0 ? l.Allocations : null;
+            <tr>
+                <td>@no</td>
+                <td class="kh-code">@l.Product?.Sku</td>
+                <td>@l.Product?.Name</td>
+                <td>@l.Product?.Unit?.Name</td>
+                <td class="small">
+                    @if (parts != null)
+                    {
+                        foreach (var a in parts)
+                        {
+                            <div>
+                                @(a.Lot?.LotNo ?? "Không lô")
+                                @if (a.Lot?.ExpDate != null) { <span class="text-secondary">(HSD @Fmt.Date(a.Lot.ExpDate))</span> }
+                                tại @(a.Inventory?.Location?.Code ?? "chưa xếp vị trí"): <strong>@Fmt.Num(a.Qty)</strong>
+                            </div>
+                        }
+                    }
+                    else
+                    {
+                        <text>@(l.FromLocation?.Code ?? "Tự chọn theo FEFO")</text>
+                    }
+                </td>
+                <td class="small">@(l.ToLocation?.Code ?? "—")</td>
+                @if (available != null)
+                {
+                    var av = available.TryGetValue(l.ProductId, out var v) ? v : 0;
+                    <td class="num d-print-none @(av < l.Qty ? "text-danger fw-semibold" : "")">@Fmt.Num(av)</td>
+                }
+                <td class="num">@Fmt.Num(l.Qty)</td>
+                @if (shipped && parts != null)
+                {
+                    <td class="num">
+                        @foreach (var a in parts)
+                        {
+                            if (receiving)
+                            {
+                                <input name="received[@a.Id]" type="number" step="any" min="0" max="@Fmt.Input(a.Qty)" value="@Fmt.Input(a.Qty)"
+                                       class="form-control form-control-sm num mb-1 received-input" data-shipped="@Fmt.Input(a.Qty)"
+                                       title="@(a.Lot?.LotNo ?? "Không lô")" />
+                            }
+                            else
+                            {
+                                <div>@Fmt.Num(a.ReceivedQty)</div>
+                            }
+                        }
+                    </td>
+                    var diff = parts.Sum(a => (a.ReceivedQty ?? a.Qty) - a.Qty);
+                    <td class="num diff-cell @(diff < 0 ? "text-danger fw-semibold" : "text-secondary")">@(Model.Status == DocStatus.Posted ? Fmt.Num(diff) : "")</td>
+                }
+            </tr>
+        }
+        </tbody>
+    </table>
+    </div>
+    @if (receiving)
+    {
+        <div class="card-footer bg-white d-flex flex-wrap gap-2 align-items-center">
+            <input name="receiveNote" class="form-control" style="max-width:480px" placeholder="Ghi chú khi nhận (bắt buộc nếu nhận thiếu hoặc hỏng)" />
+            <button class="btn btn-success" onclick="return confirm('Xác nhận số thực nhận? Tồn kho đến sẽ được cộng và phiếu hoàn tất.')">
+                <i class="bi bi-check2-all"></i> Xác nhận nhận hàng
+            </button>
+        </div>
+    }
+</div>
+</form>
+
+<div class="card">
+    <div class="card-body small text-secondary">
+        <div>Người lập: <span class="text-body">@Model.CreatedByUser?.FullName</span> lúc @Fmt.DateTimeLocal(Model.CreatedAt)</div>
+        @if (Model.ApprovedAt != null)
+        {
+            <div>Người duyệt: <span class="text-body">@Model.ApprovedByUser?.FullName</span> lúc @Fmt.DateTimeLocal(Model.ApprovedAt)</div>
+        }
+        @if (Model.ShippedAt != null)
+        {
+            <div>Xuất hàng: <span class="text-body">@Model.ShippedByUser?.FullName</span> lúc @Fmt.DateTimeLocal(Model.ShippedAt)</div>
+        }
+        @if (Model.ReceivedAt != null)
+        {
+            <div>Nhận hàng: <span class="text-body">@Model.ReceivedByUser?.FullName</span> lúc @Fmt.DateTimeLocal(Model.ReceivedAt)</div>
+        }
+    </div>
+</div>

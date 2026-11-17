@@ -1,0 +1,78 @@
+@model Warehouse
+@{
+    ViewData["Title"] = Model.Id == 0 ? "Thêm kho" : $"Kho {Model.Code}";
+}
+<div class="row g-3">
+    <div class="col-lg-5">
+        <div class="card">
+            <div class="card-header bg-white fw-semibold">Thông tin kho</div>
+            <div class="card-body">
+                <form asp-action="Save" method="post">
+                    <input type="hidden" asp-for="Id" />
+                    <div class="mb-3">
+                        <label asp-for="Code" class="form-label"></label>
+                        <input asp-for="Code" class="form-control" />
+                        <span asp-validation-for="Code" class="text-danger small"></span>
+                    </div>
+                    <div class="mb-3">
+                        <label asp-for="Name" class="form-label"></label>
+                        <input asp-for="Name" class="form-control" />
+                        <span asp-validation-for="Name" class="text-danger small"></span>
+                    </div>
+                    <div class="mb-3">
+                        <label asp-for="Address" class="form-label"></label>
+                        <input asp-for="Address" class="form-control" />
+                    </div>
+                    <div class="form-check mb-4">
+                        <input asp-for="IsActive" class="form-check-input" />
+                        <label asp-for="IsActive" class="form-check-label"></label>
+                    </div>
+                    <button type="submit" class="btn btn-primary">Lưu</button>
+                    <a asp-action="Index" class="btn btn-link">Quay lại</a>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    @if (Model.Id != 0)
+    {
+        <div class="col-lg-7">
+            <div class="card">
+                <div class="card-header bg-white fw-semibold">Vị trí trong kho</div>
+                <div class="card-body">
+                    <form asp-action="AddLocation" method="post" class="row g-2 mb-3">
+                        <input type="hidden" name="warehouseId" value="@Model.Id" />
+                        <div class="col-4"><input name="code" class="form-control" placeholder="Mã, ví dụ A-01-01" required /></div>
+                        <div class="col-6"><input name="name" class="form-control" placeholder="Mô tả" /></div>
+                        <div class="col-2"><button class="btn btn-outline-primary w-100"><i class="bi bi-plus-lg"></i></button></div>
+                    </form>
+                    <table class="table table-sm mb-0">
+                        <thead><tr><th>Mã vị trí</th><th>Mô tả</th><th>Trạng thái</th><th></th></tr></thead>
+                        <tbody>
+                        @foreach (var l in Model.Locations)
+                        {
+                            <tr class="@(l.IsActive ? "" : "text-secondary")">
+                                <td>@l.Code</td>
+                                <td>@l.Name</td>
+                                <td>@(l.IsActive ? "Đang dùng" : "Ngừng dùng")</td>
+                                <td class="text-end">
+                                    @if (l.IsActive)
+                                    {
+                                        <form asp-action="DeleteLocation" asp-route-id="@l.Id" method="post" class="d-inline" onsubmit="return confirm('Xóa vị trí @l.Code?')">
+                                            <button class="btn btn-sm btn-outline-danger"><i class="bi bi-trash"></i></button>
+                                        </form>
+                                    }
+                                </td>
+                            </tr>
+                        }
+                        @if (Model.Locations.Count == 0)
+                        {
+                            <tr><td colspan="4" class="text-secondary text-center">Chưa có vị trí nào.</td></tr>
+                        }
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    }
+</div>

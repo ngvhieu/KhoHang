@@ -1,0 +1,65 @@
+@model PagedList<InventoryItem>
+@{
+    ViewData["Title"] = "Tồn kho";
+    var warehouses = (List<SelectListItem>)ViewBag.Warehouses;
+    var warehouseId = (int?)ViewBag.WarehouseId;
+    var canSeeCost = (bool)ViewBag.CanSeeCost;
+    var today = DateTime.Today;
+}
+<form method="get" class="row g-2 mb-3">
+    <div class="col-md-4">
+        <input name="q" value="@ViewBag.Q" class="form-control" placeholder="Mã hàng, tên hàng, số lô" />
+    </div>
+    <div class="col-md-3">
+        <select name="warehouseId" class="form-select">
+            <option value="">Mọi kho</option>
+            @foreach (var w in warehouses)
+            {
+                <!option value="@w.Value" selected="@(w.Value == warehouseId?.ToString())">@w.Text</!option>
+            }
+        </select>
+    </div>
+    <div class="col-md-3 d-flex align-items-center">
+        <div class="form-check">
+            <input class="form-check-input" type="checkbox" name="expiringOnly" value="true" id="expiringOnly" checked="@((bool)ViewBag.ExpiringOnly)" />
+            <label class="form-check-label" for="expiringOnly">Chỉ lô hết hạn trong 90 ngày</label>
+        </div>
+    </div>
+    <div class="col-md-2"><button class="btn btn-outline-secondary w-100"><i class="bi bi-search"></i> Lọc</button></div>
+</form>
+
+<div class="card">
+    <table class="table table-hover table-sm mb-0">
+        <thead>
+        <tr>
+            <th>Mã hàng</th><th>Tên hàng</th><th>Kho</th><th>Vị trí</th><th>Số lô</th><th>Hạn dùng</th>
+            <th class="num">Tồn thực</th><th class="num">Giữ chỗ</th><th class="num">Khả dụng</th><th>ĐVT</th>
+            @if (canSeeCost) { <th class="num">Giá trị</th> }
+        </tr>
+        </thead>
+        <tbody>
+        @foreach (var i in Model.Items)
+        {
+            var exp = i.Lot?.ExpDate;
+            <tr class="@(exp != null && exp < today ? "table-danger" : exp != null && exp <= today.AddDays(30) ? "table-warning" : "")">
+                <td><a asp-action="StockCard" asp-route-productId="@i.ProductId" asp-route-warehouseId="@i.WarehouseId">@i.Product?.Sku</a></td>
+                <td>@i.Product?.Name</td>
+                <td>@i.Warehouse?.Code</td>
+                <td>@i.Location?.Code</td>
+                <td>@i.Lot?.LotNo</td>
+                <td>@Fmt.Date(exp)</td>
+                <td class="num">@Fmt.Num(i.QtyOnHand)</td>
+                <td class="num text-secondary">@Fmt.Num(i.QtyReserved)</td>
+                <td class="num fw-semibold">@Fmt.Num(i.QtyOnHand - i.QtyReserved)</td>
+                <td>@i.Product?.Unit?.Name</td>
+                @if (canSeeCost) { <td class="num">@Fmt.Money(i.QtyOnHand * (i.Product?.AvgCost ?? 0))</td> }
+            </tr>
+        }
+        @if (Model.Items.Count == 0)
+        {
+            <tr><td colspan="11" class="text-center text-secondary py-4">Không có tồn kho phù hợp.</td></tr>
+        }
+        </tbody>
+    </table>
+</div>
+<partial name="_Pager" model="Model" />

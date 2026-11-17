@@ -1,0 +1,34 @@
+@model List<KhoHang.Web.Models.Unit>
+@{
+    ViewData["Title"] = "Đơn vị tính";
+    var canEdit = User.IsInAnyRole(Roles.CatalogEditors);
+}
+@section Actions {
+    @if (canEdit)
+    {
+        <a asp-action="Create" class="btn btn-primary"><i class="bi bi-plus-lg"></i> Thêm đơn vị</a>
+    }
+}
+<div class="card" style="max-width:720px">
+    <table class="table table-hover mb-0">
+        <thead><tr><th>Mã</th><th>Tên đơn vị</th><th></th></tr></thead>
+        <tbody>
+        @foreach (var u in Model)
+        {
+            <tr>
+                <td>@u.Code</td>
+                <td>@u.Name</td>
+                <td class="text-end">
+                    @if (canEdit)
+                    {
+                        <a asp-action="Edit" asp-route-id="@u.Id" class="btn btn-sm btn-outline-secondary"><i class="bi bi-pencil"></i></a>
+                        <form asp-action="Delete" asp-route-id="@u.Id" method="post" class="d-inline" onsubmit="return confirm('Xóa đơn vị @u.Name?')">
+                            <button class="btn btn-sm btn-outline-danger"><i class="bi bi-trash"></i></button>
+                        </form>
+                    }
+                </td>
+            </tr>
+        }
+        </tbody>
+    </table>
+</div>

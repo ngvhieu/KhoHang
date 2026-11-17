@@ -1,0 +1,98 @@
+@model StockCardVm
+@{
+    ViewData["Title"] = "Thẻ kho";
+    var products = (List<SelectListItem>)ViewBag.Products;
+    var warehouses = (List<SelectListItem>)ViewBag.Warehouses;
+    var canSeeCost = (bool)ViewBag.CanSeeCost;
+}
+<form method="get" class="row g-2 mb-3 d-print-none">
+    <div class="col-md-4">
+        <select name="productId" class="form-select" required>
+            <option value="">-- Chọn mặt hàng --</option>
+            @foreach (var p in products)
+            {
+                <!option value="@p.Value" selected="@(p.Value == Model.ProductId?.ToString())">@p.Text</!option>
+            }
+        </select>
+    </div>
+    <div class="col-md-3">
+        <select name="warehouseId" class="form-select">
+            <option value="">Mọi kho</option>
+            @foreach (var w in warehouses)
+            {
+                <!option value="@w.Value" selected="@(w.Value == Model.WarehouseId?.ToString())">@w.Text</!option>
+            }
+        </select>
+    </div>
+    <div class="col-md-2"><input type="date" name="from" value="@Fmt.InputDate(Model.From)" class="form-control" title="Từ ngày" /></div>
+    <div class="col-md-2"><input type="date" name="to" value="@Fmt.InputDate(Model.To)" class="form-control" title="Đến ngày" /></div>
+    <div class="col-md-1"><button class="btn btn-primary w-100"><i class="bi bi-search"></i></button></div>
+</form>
+
+@if (Model.Product == null)
+{
+    <div class="alert alert-light border">Chọn mặt hàng và khoảng thời gian để xem thẻ kho.</div>
+}
+else
+{
+    <div class="card mb-3">
+        <div class="card-body d-flex flex-wrap gap-4 align-items-center">
+            <div>
+                <div class="text-secondary small">Mặt hàng</div>
+                <div class="fw-semibold">@Model.Product.Sku - @Model.Product.Name (@Model.Product.Unit?.Name)</div>
+            </div>
+            <div><div class="text-secondary small">Tồn đầu kỳ</div><div class="fw-semibold">@Fmt.Num(Model.Opening)</div></div>
+            <div><div class="text-secondary small">Nhập trong kỳ</div><div class="fw-semibold text-success">@Fmt.Num(Model.TotalIn)</div></div>
+            <div><div class="text-secondary small">Xuất trong kỳ</div><div class="fw-semibold text-danger">@Fmt.Num(Model.TotalOut)</div></div>
+            <div><div class="text-secondary small">Tồn cuối kỳ</div><div class="fw-semibold">@Fmt.Num(Model.Closing)</div></div>
+            <button type="button" class="btn btn-outline-secondary ms-auto d-print-none" onclick="window.print()"><i class="bi bi-printer"></i> In</button>
+        </div>
+    </div>
+
+    <div class="card">
+        <table class="table table-sm mb-0">
+            <thead>
+            <tr>
+                <th>Ngày</th><th>Chứng từ</th><th>Loại</th><th>Kho</th><th>Số lô</th>
+                <th class="num">Nhập</th><th class="num">Xuất</th><th class="num">Tồn</th>
+                @if (canSeeCost) { <th class="num">Đơn giá vốn</th> }
+            </tr>
+            </thead>
+            <tbody>
+            <tr class="table-light">
+                <td>@Fmt.Date(Model.From)</td><td colspan="6" class="fw-semibold">Tồn đầu kỳ</td>
+                <td class="num fw-semibold">@Fmt.Num(Model.Opening)</td>
+                @if (canSeeCost) { <td></td> }
+            </tr>
+            @foreach (var r in Model.Rows)
+            {
+                <tr>
+                    <td>@Fmt.Date(r.Date)</td>
+                    <td>
+                        @{ var route = Fmt.RefRoute(r.RefType); }
+                                <a asp-controller="@route.Controller" asp-action="@route.Action" asp-route-id="@r.RefId">@r.RefNo</a>
+                    </td>
+                    <td>@r.TransType.GetDisplayName()</td>
+                    <td>@r.WarehouseCode</td>
+                    <td>@r.LotNo</td>
+                    <td class="num text-success">@(r.QtyIn > 0 ? Fmt.Num(r.QtyIn) : "")</td>
+                    <td class="num text-danger">@(r.QtyOut > 0 ? Fmt.Num(r.QtyOut) : "")</td>
+                    <td class="num fw-semibold">@Fmt.Num(r.Balance)</td>
+                    @if (canSeeCost) { <td class="num">@Fmt.Money(r.UnitCost)</td> }
+                </tr>
+            }
+            @if (Model.Rows.Count == 0)
+            {
+                <tr><td colspan="9" class="text-center text-secondary py-3">Không có phát sinh trong kỳ.</td></tr>
+            }
+            <tr class="table-light">
+                <td>@Fmt.Date(Model.To)</td><td colspan="4" class="fw-semibold">Cộng phát sinh / Tồn cuối kỳ</td>
+                <td class="num fw-semibold">@Fmt.Num(Model.TotalIn)</td>
+                <td class="num fw-semibold">@Fmt.Num(Model.TotalOut)</td>
+                <td class="num fw-semibold">@Fmt.Num(Model.Closing)</td>
+                @if (canSeeCost) { <td></td> }
+            </tr>
+            </tbody>
+        </table>
+    </div>
+}

@@ -1,0 +1,125 @@
+@model TransferFormVm
+@{
+    ViewData["Title"] = Model.Id == 0 ? "Lập phiếu chuyển kho" : $"Sửa phiếu chuyển kho {Model.TransferNo}";
+    var products = (List<ProductOption>)ViewBag.Products;
+    var locations = (List<LocationOption>)ViewBag.Locations;
+    var warehouses = (List<SelectListItem>)ViewBag.Warehouses;
+
+    async Task RenderRow(string idx, TransferLineVm l)
+    {
+        <tr>
+            <td class="line-no text-secondary text-center"></td>
+            <td class="product-cell">
+                <select name="Lines[@idx].ProductId" class="form-select form-select-sm product-select">
+                    <!option value="">-- Chọn hàng --</!option>
+                    @foreach (var p in products)
+                    {
+                        <!option value="@p.Id" data-sku="@p.Sku" data-barcode="@p.Barcode" selected="@(p.Id == l.ProductId)">@p.Sku - @p.Name (@p.UnitName)</!option>
+                    }
+                </select>
+            </td>
+            <td>
+                <select name="Lines[@idx].FromLocationId" class="form-select form-select-sm location-select" data-wh-source="FromWarehouseId">
+                    <!option value="">(Tự chọn theo FEFO)</!option>
+                    @foreach (var loc in locations)
+                    {
+                        <!option value="@loc.Id" data-wh="@loc.WarehouseId" selected="@(loc.Id == l.FromLocationId)">@loc.Code</!option>
+                    }
+                </select>
+            </td>
+            <td>
+                <select name="Lines[@idx].ToLocationId" class="form-select form-select-sm location-select" data-wh-source="ToWarehouseId">
+                    <!option value="">(Không)</!option>
+                    @foreach (var loc in locations)
+                    {
+                        <!option value="@loc.Id" data-wh="@loc.WarehouseId" selected="@(loc.Id == l.ToLocationId)">@loc.Code</!option>
+                    }
+                </select>
+            </td>
+            <td class="num available text-secondary"></td>
+            <td><input name="Lines[@idx].Qty" type="number" step="any" min="0" value="@Fmt.Input(l.Qty)" class="form-control form-control-sm num qty-input" /></td>
+            <td><button type="button" class="btn btn-sm btn-outline-danger remove-line" title="Xóa dòng"><i class="bi bi-x-lg"></i></button></td>
+        </tr>
+        await Task.CompletedTask;
+    }
+}
+
+@if (!string.IsNullOrEmpty(Model.RejectReason))
+{
+    <div class="alert alert-warning"><i class="bi bi-arrow-return-left"></i> Phiếu bị trả về: @Model.RejectReason</div>
+}
+
+<form asp-action="Save" method="post">
+    <input type="hidden" asp-for="Id" />
+    <div asp-validation-summary="All" class="alert alert-danger py-2"></div>
+
+    <div class="card mb-3">
+        <div class="card-body row g-3">
+            <div class="col-md-2">
+                <label asp-for="TransferDate" class="form-label"></label>
+                <input asp-for="TransferDate" type="date" value="@Fmt.InputDate(Model.TransferDate)" class="form-control" />
+            </div>
+            <div class="col-md-3">
+                <label asp-for="FromWarehouseId" class="form-label"></label>
+                <select asp-for="FromWarehouseId" asp-items="warehouses" class="form-select"></select>
+            </div>
+            <div class="col-md-3">
+                <label asp-for="ToWarehouseId" class="form-label"></label>
+                <select asp-for="ToWarehouseId" asp-items="warehouses" class="form-select"></select>
+                <div class="form-text">Chọn trùng kho đi để chuyển vị trí (đổi ô kệ) trong cùng kho.</div>
+            </div>
+            <div class="col-md-4">
+                <label asp-for="Note" class="form-label"></label>
+                <input asp-for="Note" class="form-control" />
+            </div>
+        </div>
+    </div>
+
+    <div class="card mb-3">
+        <div class="card-header bg-white d-flex flex-wrap gap-2 align-items-center">
+            <span class="fw-semibold me-auto">Dòng hàng</span>
+            <input id="quick-add" class="form-control form-control-sm" style="max-width:320px" placeholder="Quét mã vạch hoặc gõ mã hàng rồi Enter" autocomplete="off" />
+            <button type="button" id="add-line" class="btn btn-sm btn-outline-primary"><i class="bi bi-plus-lg"></i> Thêm dòng</button>
+        </div>
+        <div class="table-responsive">
+            <table id="lines" class="table table-sm mb-0" data-available="true" data-warehouse="FromWarehouseId">
+                <thead>
+                <tr>
+                    <th style="width:40px">#</th><th>Hàng hóa</th><th>Lấy từ vị trí (kho đi)</th><th>Cất vào vị trí (kho đến)</th>
+                    <th class="num">Tồn khả dụng</th><th class="num" style="width:120px">Số lượng</th><th></th>
+                </tr>
+                </thead>
+                <tbody>
+                @for (var i = 0; i < Model.Lines.Count; i++)
+                {
+                    await RenderRow(i.ToString(), Model.Lines[i]);
+                }
+                </tbody>
+            </table>
+        </div>
+        <div class="card-footer bg-white small text-secondary">
+            Khi phiếu được duyệt, hệ thống giữ chỗ hàng ở kho đi theo lô hết hạn sớm nhất (FEFO). Kho đi bấm <strong>Xuất hàng</strong> để trừ tồn, kho đến bấm <strong>Xác nhận nhận hàng</strong> để cộng tồn.
+        </div>
+    </div>
+
+    <template id="line-template">
+        @{ await RenderRow("__i__", new TransferLineVm { Qty = 1 }); }
+    </template>
+
+    <div class="d-flex gap-2">
+        <button type="submit" name="command" value="save" class="btn btn-outline-primary"><i class="bi bi-save"></i> Lưu nháp</button>
+        <button type="submit" name="command" value="submit" class="btn btn-primary"><i class="bi bi-send"></i> Lưu và gửi duyệt</button>
+        @if (Model.Id == 0)
+        {
+            <a asp-action="Index" class="btn btn-link">Hủy bỏ</a>
+        }
+        else
+        {
+            <a asp-action="Details" asp-route-id="@Model.Id" class="btn btn-link">Quay lại</a>
+        }
+    </div>
+</form>
+
+@section Scripts {
+    <script src="~/js/doc-lines.js" asp-append-version="true"></script>
+}

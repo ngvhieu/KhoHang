@@ -1,0 +1,28 @@
+@model IPagedList
+@{
+    string PageUrl(int p)
+    {
+        var query = Context.Request.Query
+            .Where(kv => kv.Key != "page")
+            .Select(kv => new KeyValuePair<string, string?>(kv.Key, kv.Value.ToString()))
+            .ToList();
+        query.Add(new KeyValuePair<string, string?>("page", p.ToString()));
+        return Context.Request.Path + QueryString.Create(query).ToUriComponent();
+    }
+    var start = Math.Max(1, Model.Page - 2);
+    var end = Math.Min(Model.TotalPages, Model.Page + 2);
+}
+<div class="d-flex justify-content-between align-items-center mt-2 d-print-none">
+    <div class="text-secondary small">Trang @Model.Page/@Model.TotalPages, tổng @Model.Total dòng</div>
+    @if (Model.TotalPages > 1)
+    {
+        <ul class="pagination pagination-sm mb-0">
+            <li class="page-item @(Model.Page <= 1 ? "disabled" : "")"><a class="page-link" href="@PageUrl(Model.Page - 1)">‹</a></li>
+            @for (var p = start; p <= end; p++)
+            {
+                <li class="page-item @(p == Model.Page ? "active" : "")"><a class="page-link" href="@PageUrl(p)">@p</a></li>
+            }
+            <li class="page-item @(Model.Page >= Model.TotalPages ? "disabled" : "")"><a class="page-link" href="@PageUrl(Model.Page + 1)">›</a></li>
+        </ul>
+    }
+</div>

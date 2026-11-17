@@ -1,0 +1,49 @@
+@model PagedList<PartnerBase>
+@{
+    var title = (string)ViewBag.Title;
+    ViewData["Title"] = title;
+    var canEdit = User.IsInAnyRole(Roles.PartnerEditors);
+}
+@section Actions {
+    @if (canEdit)
+    {
+        <a asp-action="Create" class="btn btn-primary"><i class="bi bi-plus-lg"></i> Thêm mới</a>
+    }
+}
+<form method="get" class="row g-2 mb-3">
+    <div class="col-md-5">
+        <input name="q" value="@ViewBag.Q" class="form-control" placeholder="Tìm theo mã, tên, điện thoại" />
+    </div>
+    <div class="col-md-7 text-end">
+        <button class="btn btn-outline-secondary"><i class="bi bi-search"></i> Lọc</button>
+    </div>
+</form>
+<div class="card">
+    <table class="table table-hover mb-0">
+        <thead><tr><th>Mã</th><th>Tên</th><th>Mã số thuế</th><th>Điện thoại</th><th>Email</th><th>Trạng thái</th><th></th></tr></thead>
+        <tbody>
+        @foreach (var p in Model.Items)
+        {
+            <tr class="@(p.IsActive ? "" : "text-secondary")">
+                <td>@p.Code</td>
+                <td>@p.Name</td>
+                <td>@p.TaxCode</td>
+                <td>@p.Phone</td>
+                <td>@p.Email</td>
+                <td>@(p.IsActive ? "Đang giao dịch" : "Ngừng")</td>
+                <td class="text-end">
+                    @if (canEdit)
+                    {
+                        <a asp-action="Edit" asp-route-id="@p.Id" class="btn btn-sm btn-outline-secondary"><i class="bi bi-pencil"></i></a>
+                    }
+                </td>
+            </tr>
+        }
+        @if (Model.Items.Count == 0)
+        {
+            <tr><td colspan="7" class="text-center text-secondary py-4">Chưa có dữ liệu.</td></tr>
+        }
+        </tbody>
+    </table>
+</div>
+<partial name="_Pager" model="Model" />

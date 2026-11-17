@@ -1,0 +1,126 @@
+@model IssueFormVm
+@{
+    ViewData["Title"] = Model.Id == 0 ? "Lập phiếu xuất kho" : $"Sửa phiếu xuất {Model.IssueNo}";
+    var products = (List<ProductOption>)ViewBag.Products;
+    var locations = (List<LocationOption>)ViewBag.Locations;
+
+    async Task RenderRow(string idx, IssueLineVm l)
+    {
+        <tr>
+            <td class="line-no text-secondary text-center"></td>
+            <td class="product-cell">
+                <select name="Lines[@idx].ProductId" class="form-select form-select-sm product-select">
+                    <option value="">-- Chọn hàng --</option>
+                    @foreach (var p in products)
+                    {
+                        <!option value="@p.Id" data-sku="@p.Sku" data-barcode="@p.Barcode" selected="@(p.Id == l.ProductId)">@p.Sku - @p.Name (@p.UnitName)</!option>
+                    }
+                </select>
+            </td>
+            <td>
+                <select name="Lines[@idx].LocationId" class="form-select form-select-sm location-select">
+                    <option value="">(Tự chọn theo FEFO)</option>
+                    @foreach (var loc in locations)
+                    {
+                        <!option value="@loc.Id" data-wh="@loc.WarehouseId" selected="@(loc.Id == l.LocationId)">@loc.Code</!option>
+                    }
+                </select>
+            </td>
+            <td class="num available text-secondary"></td>
+            <td><input name="Lines[@idx].Qty" type="number" step="any" min="0" value="@Fmt.Input(l.Qty)" class="form-control form-control-sm num qty-input" /></td>
+            <td><input name="Lines[@idx].UnitPrice" type="number" step="any" min="0" value="@Fmt.Input(l.UnitPrice)" class="form-control form-control-sm num price-input" /></td>
+            <td class="num amount"></td>
+            <td><button type="button" class="btn btn-sm btn-outline-danger remove-line" title="Xóa dòng"><i class="bi bi-x-lg"></i></button></td>
+        </tr>
+    }
+}
+
+@if (!string.IsNullOrEmpty(Model.RejectReason))
+{
+    <div class="alert alert-warning"><i class="bi bi-arrow-return-left"></i> Phiếu bị trả về: @Model.RejectReason</div>
+}
+
+<form asp-action="Save" method="post">
+    <input type="hidden" asp-for="Id" />
+    <div asp-validation-summary="All" class="alert alert-danger py-2"></div>
+
+    <div class="card mb-3">
+        <div class="card-body row g-3">
+            <div class="col-md-2">
+                <label asp-for="IssueDate" class="form-label"></label>
+                <input asp-for="IssueDate" type="date" value="@Fmt.InputDate(Model.IssueDate)" class="form-control" />
+            </div>
+            <div class="col-md-3">
+                <label asp-for="WarehouseId" class="form-label"></label>
+                <select asp-for="WarehouseId" asp-items="(List<SelectListItem>)ViewBag.Warehouses" class="form-select"></select>
+                <span asp-validation-for="WarehouseId" class="text-danger small"></span>
+            </div>
+            <div class="col-md-3">
+                <label asp-for="IssueType" class="form-label"></label>
+                <select asp-for="IssueType" asp-items="Html.GetEnumSelectList<IssueType>()" class="form-select"></select>
+            </div>
+            <div class="col-md-4">
+                <label asp-for="CustomerId" class="form-label"></label>
+                <select asp-for="CustomerId" asp-items="(List<SelectListItem>)ViewBag.Customers" class="form-select">
+                    <option value="">(Không chọn)</option>
+                </select>
+                <span asp-validation-for="CustomerId" class="text-danger small"></span>
+            </div>
+            <div class="col-12">
+                <label asp-for="Note" class="form-label"></label>
+                <input asp-for="Note" class="form-control" />
+            </div>
+        </div>
+    </div>
+
+    <div class="card mb-3">
+        <div class="card-header bg-white d-flex gap-2 align-items-center">
+            <span class="fw-semibold me-auto">Dòng hàng</span>
+            <input id="quick-add" class="form-control form-control-sm" style="max-width:320px" placeholder="Quét mã vạch hoặc gõ mã hàng rồi Enter" autocomplete="off" />
+            <button type="button" id="add-line" class="btn btn-sm btn-outline-primary"><i class="bi bi-plus-lg"></i> Thêm dòng</button>
+        </div>
+        <div class="table-responsive">
+            <table id="lines" class="table table-sm mb-0" data-available="true">
+                <thead>
+                <tr>
+                    <th style="width:40px">#</th><th>Hàng hóa</th><th>Lấy từ vị trí</th><th class="num">Tồn khả dụng</th>
+                    <th class="num" style="width:110px">Số lượng</th><th class="num" style="width:130px">Đơn giá bán</th><th class="num">Thành tiền</th><th></th>
+                </tr>
+                </thead>
+                <tbody>
+                @for (var i = 0; i < Model.Lines.Count; i++)
+                {
+                    await RenderRow(i.ToString(), Model.Lines[i]);
+                }
+                </tbody>
+                <tfoot>
+                <tr><td colspan="6" class="text-end fw-semibold">Tổng tiền</td><td class="num fw-semibold" id="lines-total"></td><td></td></tr>
+                </tfoot>
+            </table>
+        </div>
+        <div class="card-footer bg-white small text-secondary">
+            Khi phiếu được duyệt, hệ thống giữ chỗ hàng và tự chọn lô hết hạn sớm nhất trước (FEFO).
+        </div>
+    </div>
+
+    <template id="line-template">
+        @{ await RenderRow("__i__", new IssueLineVm { Qty = 1 }); }
+    </template>
+
+    <div class="d-flex gap-2">
+        <button type="submit" name="command" value="save" class="btn btn-outline-primary"><i class="bi bi-save"></i> Lưu nháp</button>
+        <button type="submit" name="command" value="submit" class="btn btn-primary"><i class="bi bi-send"></i> Lưu và gửi duyệt</button>
+        @if (Model.Id == 0)
+        {
+            <a asp-action="Index" class="btn btn-link">Hủy bỏ</a>
+        }
+        else
+        {
+            <a asp-action="Details" asp-route-id="@Model.Id" class="btn btn-link">Quay lại</a>
+        }
+    </div>
+</form>
+
+@section Scripts {
+    <script src="~/js/doc-lines.js" asp-append-version="true"></script>
+}

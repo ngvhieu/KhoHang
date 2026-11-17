@@ -1,0 +1,68 @@
+@model PagedList<StockTransfer>
+@{
+    ViewData["Title"] = "Phiếu chuyển kho";
+    var warehouses = (List<SelectListItem>)ViewBag.Warehouses;
+    var status = (DocStatus?)ViewBag.Status;
+    var warehouseId = (int?)ViewBag.WarehouseId;
+}
+<form method="get" class="row g-2 mb-3">
+    <div class="col-md-3">
+        <input name="q" value="@ViewBag.Q" class="form-control" placeholder="Số phiếu, ghi chú" />
+    </div>
+    <div class="col-md-2">
+        <select name="status" class="form-select">
+            <option value="">Mọi trạng thái</option>
+            @foreach (var s in Enum.GetValues<DocStatus>())
+            {
+                <!option value="@s" selected="@(s == status)">@s.GetDisplayName()</!option>
+            }
+        </select>
+    </div>
+    <div class="col-md-2">
+        <select name="warehouseId" class="form-select" title="Kho đi hoặc kho đến">
+            <option value="">Mọi kho</option>
+            @foreach (var w in warehouses)
+            {
+                <!option value="@w.Value" selected="@(w.Value == warehouseId?.ToString())">@w.Text</!option>
+            }
+        </select>
+    </div>
+    <div class="col-md-2"><input type="date" name="from" value="@Fmt.InputDate((DateTime?)ViewBag.From)" class="form-control" title="Từ ngày" /></div>
+    <div class="col-md-2"><input type="date" name="to" value="@Fmt.InputDate((DateTime?)ViewBag.To)" class="form-control" title="Đến ngày" /></div>
+    <div class="col-md-1"><button class="btn btn-outline-secondary w-100"><i class="bi bi-search"></i></button></div>
+</form>
+
+@section Actions {
+    @if (User.IsInAnyRole(Roles.DocEditors))
+    {
+        <a asp-action="Create" class="btn btn-primary"><i class="bi bi-plus-lg"></i> Lập phiếu chuyển kho</a>
+    }
+}
+
+<div class="card">
+    <div class="table-responsive">
+    <table class="table table-hover mb-0">
+        <thead><tr><th>Số phiếu</th><th>Ngày</th><th>Kho đi</th><th></th><th>Kho đến</th><th>Ghi chú</th><th>Người lập</th><th>Trạng thái</th></tr></thead>
+        <tbody>
+        @foreach (var x in Model.Items)
+        {
+            <tr>
+                <td><a asp-action="Details" asp-route-id="@x.Id" class="fw-semibold">@x.TransferNo</a></td>
+                <td>@Fmt.Date(x.TransferDate)</td>
+                <td>@x.FromWarehouse?.Code</td>
+                <td class="text-secondary"><i class="bi bi-arrow-right"></i></td>
+                <td>@x.ToWarehouse?.Code @if (x.FromWarehouseId == x.ToWarehouseId) { <span class="badge text-bg-light">đổi vị trí</span> }</td>
+                <td class="text-truncate" style="max-width:220px">@x.Note</td>
+                <td>@x.CreatedByUser?.FullName</td>
+                <td>@Fmt.StatusBadge(x.Status)</td>
+            </tr>
+        }
+        @if (Model.Items.Count == 0)
+        {
+            <tr><td colspan="8" class="text-center text-secondary py-4">Chưa có phiếu chuyển kho nào.</td></tr>
+        }
+        </tbody>
+    </table>
+    </div>
+</div>
+<partial name="_Pager" model="Model" />

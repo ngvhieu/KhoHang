@@ -1,0 +1,81 @@
+@model PagedList<Product>
+@{
+    ViewData["Title"] = "Hàng hóa";
+    var canEdit = User.IsInAnyRole(Roles.CatalogEditors);
+    var canSeeCost = User.IsInAnyRole(Roles.CostViewers);
+    var onHand = (Dictionary<int, decimal>)ViewBag.OnHand;
+    var categories = (List<SelectListItem>)ViewBag.Categories;
+    var categoryId = (int?)ViewBag.CategoryId;
+}
+@section Actions {
+    @if (canEdit)
+    {
+        <a asp-action="Create" class="btn btn-primary"><i class="bi bi-plus-lg"></i> Thêm hàng</a>
+    }
+}
+<form method="get" class="row g-2 mb-3">
+    <div class="col-md-4">
+        <input name="q" value="@ViewBag.Q" class="form-control" placeholder="Tìm theo mã, tên, mã vạch" />
+    </div>
+    <div class="col-md-3">
+        <select name="categoryId" class="form-select">
+            <option value="">Tất cả nhóm</option>
+            @foreach (var c in categories)
+            {
+                <!option value="@c.Value" selected="@(c.Value == categoryId?.ToString())">@c.Text</!option>
+            }
+        </select>
+    </div>
+    <div class="col-md-2 d-flex align-items-center">
+        <div class="form-check">
+            <input class="form-check-input" type="checkbox" name="showInactive" value="true" id="showInactive" checked="@((bool)ViewBag.ShowInactive)" />
+            <label class="form-check-label" for="showInactive">Cả hàng ngừng dùng</label>
+        </div>
+    </div>
+    <div class="col-md-3 text-end">
+        <button class="btn btn-outline-secondary"><i class="bi bi-search"></i> Lọc</button>
+    </div>
+</form>
+
+<div class="card">
+    <table class="table table-hover mb-0">
+        <thead>
+        <tr>
+            <th>Mã hàng</th><th>Tên hàng</th><th>Nhóm</th><th>ĐVT</th>
+            <th class="num">Tồn</th><th class="num">Tối thiểu</th>
+            @if (canSeeCost) { <th class="num">Giá vốn</th> }
+            <th>Lô/HSD</th><th></th>
+        </tr>
+        </thead>
+        <tbody>
+        @foreach (var p in Model.Items)
+        {
+            var qty = onHand.TryGetValue(p.Id, out var q) ? q : 0;
+            <tr class="@(p.IsActive ? "" : "text-secondary")">
+                <td><a asp-controller="Inventory" asp-action="StockCard" asp-route-productId="@p.Id">@p.Sku</a></td>
+                <td>@p.Name @if (!p.IsActive) { <span class="badge text-bg-light">Ngừng dùng</span> }</td>
+                <td>@p.Category?.Name</td>
+                <td>@p.Unit?.Name</td>
+                <td class="num @(p.MinStock > 0 && qty < p.MinStock ? "text-danger fw-semibold" : "")">@Fmt.Num(qty)</td>
+                <td class="num">@Fmt.Num(p.MinStock)</td>
+                @if (canSeeCost) { <td class="num">@Fmt.Money(p.AvgCost)</td> }
+                <td>
+                    @if (p.TrackLot) { <span class="badge text-bg-light">Lô</span> }
+                    @if (p.TrackExpiry) { <span class="badge text-bg-light">HSD</span> }
+                </td>
+                <td class="text-end">
+                    @if (canEdit)
+                    {
+                        <a asp-action="Edit" asp-route-id="@p.Id" class="btn btn-sm btn-outline-secondary"><i class="bi bi-pencil"></i></a>
+                    }
+                </td>
+            </tr>
+        }
+        @if (Model.Items.Count == 0)
+        {
+            <tr><td colspan="9" class="text-center text-secondary py-4">Không có mặt hàng nào.</td></tr>
+        }
+        </tbody>
+    </table>
+</div>
+<partial name="_Pager" model="Model" />

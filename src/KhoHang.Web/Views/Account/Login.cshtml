@@ -1,0 +1,47 @@
+@model LoginVm
+@{
+    ViewData["Title"] = "Đăng nhập";
+}
+<main class="auth-page">
+    <form asp-action="Login" method="post" class="auth-panel">
+        <div class="auth-brand">
+            <span class="app-brand-mark" aria-hidden="true">KH</span>
+            <span class="app-brand-name">KhoHang</span>
+        </div>
+
+        <h1 class="h3 fw-bold mb-3">Đăng nhập</h1>
+
+        <input type="hidden" asp-for="ReturnUrl" />
+        <div asp-validation-summary="ModelOnly" class="alert alert-danger py-2"></div>
+
+        <div class="mb-3">
+            <label asp-for="UserName" class="form-label"></label>
+            <input asp-for="UserName" class="form-control" autofocus autocomplete="username" />
+            <span asp-validation-for="UserName" class="text-danger small"></span>
+        </div>
+        <div class="mb-4">
+            <label asp-for="Password" class="form-label"></label>
+            <div class="position-relative">
+                <input asp-for="Password" class="form-control pe-5" autocomplete="current-password" />
+                <button type="button" class="btn btn-link position-absolute top-50 end-0 translate-middle-y px-3" id="toggle-pw" aria-label="Hiện mật khẩu">
+                    <i class="bi bi-eye"></i>
+                </button>
+            </div>
+            <span asp-validation-for="Password" class="text-danger small"></span>
+        </div>
+        <button type="submit" class="btn btn-primary w-100">Đăng nhập</button>
+        <p class="auth-note">Quên mật khẩu thì liên hệ quản trị hệ thống để được đặt lại.</p>
+    </form>
+</main>
+
+@section Scripts {
+    <script>
+        document.getElementById('toggle-pw').addEventListener('click', function () {
+            const pw = document.getElementById('Password');
+            const show = pw.type === 'password';
+            pw.type = show ? 'text' : 'password';
+            this.setAttribute('aria-label', show ? 'Ẩn mật khẩu' : 'Hiện mật khẩu');
+            this.querySelector('i').className = show ? 'bi bi-eye-slash' : 'bi bi-eye';
+        });
+    </script>
+}

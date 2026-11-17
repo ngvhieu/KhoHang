@@ -1,0 +1,78 @@
+@model CountCreateVm
+@{
+    ViewData["Title"] = "Mở đợt kiểm kê";
+    var locations = (List<LocationOption>)ViewBag.Locations;
+}
+
+<div class="row">
+    <div class="col-lg-7">
+        <form asp-action="Create" method="post" class="card">
+            <div class="card-body row g-3">
+                <div asp-validation-summary="All" class="alert alert-danger py-2 col-12"></div>
+                <div class="col-md-4">
+                    <label asp-for="CountDate" class="form-label"></label>
+                    <input asp-for="CountDate" type="date" value="@Fmt.InputDate(Model.CountDate)" class="form-control" />
+                </div>
+                <div class="col-md-8">
+                    <label asp-for="WarehouseId" class="form-label"></label>
+                    <select asp-for="WarehouseId" asp-items="(List<SelectListItem>)ViewBag.Warehouses" class="form-select"></select>
+                </div>
+                <div class="col-md-6">
+                    <label asp-for="LocationId" class="form-label"></label>
+                    <select asp-for="LocationId" class="form-select location-select">
+                        <!option value="">(Toàn kho)</!option>
+                        @foreach (var l in locations)
+                        {
+                            <!option value="@l.Id" data-wh="@l.WarehouseId" selected="@(l.Id == Model.LocationId)">@l.Code</!option>
+                        }
+                    </select>
+                </div>
+                <div class="col-md-6">
+                    <label asp-for="CategoryId" class="form-label"></label>
+                    <select asp-for="CategoryId" asp-items="(List<SelectListItem>)ViewBag.Categories" class="form-select">
+                        <option value="">(Mọi nhóm)</option>
+                    </select>
+                </div>
+                <div class="col-12">
+                    <label asp-for="Note" class="form-label"></label>
+                    <input asp-for="Note" class="form-control" />
+                </div>
+            </div>
+            <div class="card-footer bg-white d-flex gap-2">
+                <button class="btn btn-primary"><i class="bi bi-clipboard-check"></i> Mở đợt và chốt số sổ sách</button>
+                <a asp-action="Index" class="btn btn-link">Hủy bỏ</a>
+            </div>
+        </form>
+    </div>
+    <div class="col-lg-5 mt-3 mt-lg-0">
+        <div class="card">
+            <div class="card-body small">
+                <div class="fw-semibold mb-2"><i class="bi bi-info-circle"></i> Quy trình kiểm kê</div>
+                <ol class="mb-0 ps-3">
+                    <li>Mở đợt: hệ thống chốt số tồn sổ sách của mọi dòng (hàng – vị trí – lô) trong phạm vi và <strong>tạm khóa ghi sổ nhập, xuất, chuyển kho</strong> trong phạm vi đó.</li>
+                    <li>Thủ kho đếm theo từng vị trí: quét mã hoặc gõ số đếm, thêm dòng nếu thấy hàng không có trong sổ.</li>
+                    <li>Gửi duyệt. Quản lý xem chênh lệch; dòng lệch lớn có thể trả về để đếm lại.</li>
+                    <li>Duyệt: hệ thống sinh phiếu điều chỉnh, ghi sổ chênh lệch và mở khóa.</li>
+                </ol>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        (function () {
+            const wh = document.getElementById('WarehouseId');
+            const loc = document.getElementById('LocationId');
+            function filter() {
+                loc.querySelectorAll('option[data-wh]').forEach(function (o) {
+                    const ok = o.dataset.wh === wh.value;
+                    o.hidden = !ok; o.disabled = !ok;
+                    if (!ok && o.selected) loc.value = '';
+                });
+            }
+            wh.addEventListener('change', filter);
+            filter();
+        })();
+    </script>
+}

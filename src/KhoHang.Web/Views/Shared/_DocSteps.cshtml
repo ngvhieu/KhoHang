@@ -1,0 +1,20 @@
+@model DocStepsVm
+<div class="doc-steps d-print-none @(Model.Cancelled ? "cancelled" : "")" aria-label="Tiến trình phiếu">
+    @for (var i = 0; i < Model.Steps.Length; i++)
+    {
+        var state = Model.Cancelled ? "" : i < Model.Current ? "done" : i == Model.Current ? "current" : "";
+        if (!Model.Cancelled && Model.Current >= Model.Steps.Length && i == Model.Steps.Length - 1) { state += " final"; }
+        if (i > 0)
+        {
+            <div class="doc-step-line @(!Model.Cancelled && i <= Model.Current ? "done" : "")"></div>
+        }
+        <div class="doc-step @state">
+            <span class="dot">@if (state.StartsWith("done")) { <i class="bi bi-check-lg"></i> } else { @(i + 1) }</span>
+            <span class="step-label">@Model.Steps[i]</span>
+        </div>
+    }
+    @if (Model.Cancelled)
+    {
+        <span class="doc-cancelled status-pill status-cancelled">Đã hủy</span>
+    }
+</div>

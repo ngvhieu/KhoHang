@@ -1,0 +1,74 @@
+@model PagedList<StockCount>
+@{
+    ViewData["Title"] = "Kiểm kê";
+    var warehouses = (List<SelectListItem>)ViewBag.Warehouses;
+    var status = (CountStatus?)ViewBag.Status;
+    var warehouseId = (int?)ViewBag.WarehouseId;
+    var stats = (Dictionary<long, (int Total, int Counted, int Diff)>)ViewBag.Stats;
+}
+<form method="get" class="row g-2 mb-3">
+    <div class="col-md-3">
+        <select name="status" class="form-select">
+            <option value="">Mọi trạng thái</option>
+            @foreach (var s in Enum.GetValues<CountStatus>())
+            {
+                <!option value="@s" selected="@(s == status)">@s.GetDisplayName()</!option>
+            }
+        </select>
+    </div>
+    <div class="col-md-3">
+        <select name="warehouseId" class="form-select">
+            <option value="">Mọi kho</option>
+            @foreach (var w in warehouses)
+            {
+                <!option value="@w.Value" selected="@(w.Value == warehouseId?.ToString())">@w.Text</!option>
+            }
+        </select>
+    </div>
+    <div class="col-md-1"><button class="btn btn-outline-secondary w-100"><i class="bi bi-search"></i></button></div>
+</form>
+
+@section Actions {
+    @if (User.IsInAnyRole(Roles.Approvers))
+    {
+        <a asp-action="Create" class="btn btn-primary"><i class="bi bi-plus-lg"></i> Mở đợt kiểm kê</a>
+    }
+}
+
+<div class="card">
+    <div class="table-responsive">
+    <table class="table table-hover mb-0">
+        <thead><tr><th>Số đợt</th><th>Ngày</th><th>Kho</th><th>Phạm vi</th><th>Tiến độ đếm</th><th class="num">Dòng lệch</th><th>Người mở</th><th>Trạng thái</th></tr></thead>
+        <tbody>
+        @foreach (var x in Model.Items)
+        {
+            var st = stats.TryGetValue(x.Id, out var v) ? v : (Total: 0, Counted: 0, Diff: 0);
+            var pct = st.Total == 0 ? 0 : st.Counted * 100 / st.Total;
+            <tr>
+                <td><a asp-action="Details" asp-route-id="@x.Id" class="fw-semibold">@x.CountNo</a></td>
+                <td>@Fmt.Date(x.CountDate)</td>
+                <td>@x.Warehouse?.Code</td>
+                <td class="small">
+                    @(x.Location != null ? $"Vị trí {x.Location.Code}" : "Toàn kho")
+                    @if (x.Category != null) { <text>, nhóm @x.Category.Name</text> }
+                </td>
+                <td style="min-width:150px">
+                    <div class="d-flex align-items-center gap-2">
+                        <div class="progress flex-grow-1" style="height:6px"><div class="progress-bar" style="width:@pct%"></div></div>
+                        <span class="small text-secondary">@st.Counted/@st.Total</span>
+                    </div>
+                </td>
+                <td class="num @(st.Diff > 0 ? "text-danger fw-semibold" : "text-secondary")">@st.Diff</td>
+                <td>@x.CreatedByUser?.FullName</td>
+                <td>@Fmt.StatusBadge(x.Status)</td>
+            </tr>
+        }
+        @if (Model.Items.Count == 0)
+        {
+            <tr><td colspan="8" class="text-center text-secondary py-4">Chưa có đợt kiểm kê nào.</td></tr>
+        }
+        </tbody>
+    </table>
+    </div>
+</div>
+<partial name="_Pager" model="Model" />
