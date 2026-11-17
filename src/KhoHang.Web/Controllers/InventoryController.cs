@@ -8,7 +8,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace KhoHang.Web.Controllers;
 
-public class InventoryController(AppDbContext db, StockService stock, LookupService lookups) : Controller
+public class InventoryController(AppDbContext db, StockService stock, LookupService lookups, WarehouseAccess access) : Controller
 {
     /// <summary>Tồn hiện tại theo kho – vị trí – lô.</summary>
     public async Task<IActionResult> Index(int? warehouseId, string? q, bool expiringOnly = false, int page = 1)
@@ -22,6 +22,8 @@ public class InventoryController(AppDbContext db, StockService stock, LookupServ
 
         if (warehouseId != null)
             query = query.Where(i => i.WarehouseId == warehouseId);
+        if (await access.AllowedAsync() is { } allowed)
+            query = query.Where(i => allowed.Contains(i.WarehouseId));
         if (!string.IsNullOrWhiteSpace(q))
         {
             var k = q.Trim();
@@ -74,6 +76,8 @@ public class InventoryController(AppDbContext db, StockService stock, LookupServ
         var q = db.InventoryTransactions.Where(t => t.ProductId == productId);
         if (warehouseId != null)
             q = q.Where(t => t.WarehouseId == warehouseId);
+        if (await access.AllowedAsync() is { } allowed)
+            q = q.Where(t => allowed.Contains(t.WarehouseId));
 
         vm.Opening = await q.Where(t => t.TransDate < vm.From).SumAsync(t => t.QtyChange);
 
@@ -110,6 +114,7 @@ public class InventoryController(AppDbContext db, StockService stock, LookupServ
     [HttpGet]
     public async Task<IActionResult> Available(int warehouseId, int productId)
     {
+        if (!await access.CanAsync(warehouseId)) return Forbid();
         var available = await stock.GetAvailableAsync(warehouseId, productId);
         return Json(new { available, text = Fmt.Num(available) });
     }

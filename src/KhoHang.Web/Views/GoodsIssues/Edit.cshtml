@@ -13,10 +13,11 @@
                     <option value="">-- Chọn hàng --</option>
                     @foreach (var p in products)
                     {
-                        <!option value="@p.Id" data-sku="@p.Sku" data-barcode="@p.Barcode" selected="@(p.Id == l.ProductId)">@p.Sku - @p.Name (@p.UnitName)</!option>
+                        <!option value="@p.Id" data-sku="@p.Sku" data-barcode="@p.Barcode" data-unit="@p.UnitName" selected="@(p.Id == l.ProductId)">@p.Sku - @p.Name (@p.UnitName)</!option>
                     }
                 </select>
             </td>
+            <td><select name="Lines[@idx].UnitId" class="form-select form-select-sm unit-select" data-selected="@l.UnitId" aria-label="Đơn vị tính"></select></td>
             <td>
                 <select name="Lines[@idx].LocationId" class="form-select form-select-sm location-select">
                     <option value="">(Tự chọn theo FEFO)</option>
@@ -39,6 +40,8 @@
 {
     <div class="alert alert-warning"><i class="bi bi-arrow-return-left"></i> Phiếu bị trả về: @Model.RejectReason</div>
 }
+
+<script id="product-units" type="application/json">@Json.Serialize(ViewBag.ProductUnits)</script>
 
 <form asp-action="Save" method="post">
     <input type="hidden" asp-for="Id" />
@@ -83,7 +86,7 @@
             <table id="lines" class="table table-sm mb-0" data-available="true">
                 <thead>
                 <tr>
-                    <th style="width:40px">#</th><th>Hàng hóa</th><th>Lấy từ vị trí</th><th class="num">Tồn khả dụng</th>
+                    <th style="width:40px">#</th><th>Hàng hóa</th><th>ĐVT</th><th>Lấy từ vị trí</th><th class="num">Tồn khả dụng</th>
                     <th class="num" style="width:110px">Số lượng</th><th class="num" style="width:130px">Đơn giá bán</th><th class="num">Thành tiền</th><th></th>
                 </tr>
                 </thead>
@@ -94,7 +97,7 @@
                 }
                 </tbody>
                 <tfoot>
-                <tr><td colspan="6" class="text-end fw-semibold">Tổng tiền</td><td class="num fw-semibold" id="lines-total"></td><td></td></tr>
+                <tr><td colspan="7" class="text-end fw-semibold">Tổng tiền</td><td class="num fw-semibold" id="lines-total"></td><td></td></tr>
                 </tfoot>
             </table>
         </div>

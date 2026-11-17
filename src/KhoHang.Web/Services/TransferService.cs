@@ -77,7 +77,7 @@ public class TransferService(AppDbContext db, StockService stock)
                 .ThenBy(s => s.Id)
                 .ToList();
 
-            var remaining = line.Qty;
+            var remaining = line.BaseQty;
             foreach (var row in candidates)
             {
                 var take = Math.Min(row.QtyOnHand - row.QtyReserved, remaining);
@@ -124,6 +124,7 @@ public class TransferService(AppDbContext db, StockService stock)
 
         var (lines, allocations, rowsById, products) = await LoadForPostingAsync(id);
 
+        await stock.EnsurePeriodOpenAsync(t.TransferDate);
         await stock.EnsureNotLockedByCountAsync(t.FromWarehouseId,
             allocations.Select(a => (rowsById[a.InventoryId].ProductId, rowsById[a.InventoryId].LocationId)));
 
@@ -206,6 +207,7 @@ public class TransferService(AppDbContext db, StockService stock)
         if (shortage && string.IsNullOrWhiteSpace(note))
             throw new BusinessException("Có dòng nhận thiếu: vui lòng ghi chú lý do (thiếu, hỏng...) để quản lý xử lý.");
 
+        await stock.EnsurePeriodOpenAsync(DateTime.Today);
         await stock.EnsureNotLockedByCountAsync(t.ToWarehouseId,
             lines.Select(l => (l.ProductId, l.ToLocationId)));
 

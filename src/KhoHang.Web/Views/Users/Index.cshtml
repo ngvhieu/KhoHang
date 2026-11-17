@@ -7,7 +7,7 @@
 }
 <div class="card">
     <table class="table table-hover mb-0">
-        <thead><tr><th>Tên đăng nhập</th><th>Họ tên</th><th>Email</th><th>Vai trò</th><th>Trạng thái</th><th></th></tr></thead>
+        <thead><tr><th>Tên đăng nhập</th><th>Họ tên</th><th>Email</th><th>Vai trò</th><th>Kho được giao</th><th>Trạng thái</th><th></th></tr></thead>
         <tbody>
         @foreach (var u in Model)
         {
@@ -16,6 +16,7 @@
                 <td>@u.FullName</td>
                 <td>@u.Email</td>
                 <td>@Roles.DisplayName(u.Role)</td>
+                <td>@(u.Role == Roles.Admin ? "Mọi kho" : (ViewBag.UserWarehouses as Dictionary<int, string>)!.GetValueOrDefault(u.Id) ?? "Mọi kho")</td>
                 <td>@(u.IsActive ? "Hoạt động" : "Đã khóa")</td>
                 <td class="text-end"><a asp-action="Edit" asp-route-id="@u.Id" class="btn btn-sm btn-outline-secondary"><i class="bi bi-pencil"></i></a></td>
             </tr>

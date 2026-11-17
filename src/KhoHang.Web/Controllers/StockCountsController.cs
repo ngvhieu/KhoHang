@@ -11,7 +11,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace KhoHang.Web.Controllers;
 
-public class StockCountsController(AppDbContext db, StockCountService counts, LookupService lookups) : Controller
+public class StockCountsController(AppDbContext db, StockCountService counts, LookupService lookups, WarehouseAccess access) : Controller
 {
     public async Task<IActionResult> Index(CountStatus? status, int? warehouseId, int page = 1)
     {
@@ -20,6 +20,7 @@ public class StockCountsController(AppDbContext db, StockCountService counts, Lo
             .AsQueryable();
         if (status != null) query = query.Where(x => x.Status == status);
         if (warehouseId != null) query = query.Where(x => x.WarehouseId == warehouseId);
+        if (await access.AllowedAsync() is { } allowed) query = query.Where(x => allowed.Contains(x.WarehouseId));
 
         var paged = await query.OrderByDescending(x => x.CountDate).ThenByDescending(x => x.Id).ToPagedListAsync(page);
 
@@ -58,6 +59,7 @@ public class StockCountsController(AppDbContext db, StockCountService counts, Lo
     [Authorize(Roles = Roles.Approvers)]
     public async Task<IActionResult> Create(CountCreateVm vm)
     {
+        if (!await access.CanAsync(vm.WarehouseId)) return Forbid();
         if (ModelState.IsValid)
         {
             try
@@ -77,6 +79,7 @@ public class StockCountsController(AppDbContext db, StockCountService counts, Lo
 
     public async Task<IActionResult> Details(long id, bool diffOnly = false)
     {
+        if (await DeniedAsync(id)) return Forbid();
         var count = await db.StockCounts
             .Include(x => x.Warehouse).Include(x => x.Location).Include(x => x.Category)
             .Include(x => x.CreatedByUser).Include(x => x.SubmittedByUser).Include(x => x.ApprovedByUser)
@@ -113,6 +116,7 @@ public class StockCountsController(AppDbContext db, StockCountService counts, Lo
     [Authorize(Roles = Roles.DocEditors)]
     public async Task<IActionResult> SaveCounts(long id, Dictionary<long, string?>? counted, string? command)
     {
+        if (await DeniedAsync(id)) return Forbid();
         var parsed = new Dictionary<long, decimal?>();
         foreach (var (lineId, text) in counted ?? new())
         {
@@ -138,6 +142,7 @@ public class StockCountsController(AppDbContext db, StockCountService counts, Lo
     [Authorize(Roles = Roles.DocEditors)]
     public async Task<IActionResult> AddLine(CountAddLineVm vm)
     {
+        if (await DeniedAsync(vm.CountId)) return Forbid();
         await RunAsync(() => counts.AddLineAsync(vm.CountId, vm.ProductId, vm.LocationId, vm.LotNo, vm.ExpDate, vm.CountedQty),
             "Đã thêm dòng hàng phát hiện khi đếm.");
         return RedirectToAction(nameof(Details), new { id = vm.CountId });
@@ -147,6 +152,7 @@ public class StockCountsController(AppDbContext db, StockCountService counts, Lo
     [Authorize(Roles = Roles.DocEditors)]
     public async Task<IActionResult> RemoveLine(long id, long lineId)
     {
+        if (await DeniedAsync(id)) return Forbid();
         await RunAsync(() => counts.RemoveAddedLineAsync(id, lineId), "Đã xóa dòng.");
         return RedirectToAction(nameof(Details), new { id });
     }
@@ -155,6 +161,7 @@ public class StockCountsController(AppDbContext db, StockCountService counts, Lo
     [Authorize(Roles = Roles.Approvers)]
     public async Task<IActionResult> Approve(long id)
     {
+        if (await DeniedAsync(id)) return Forbid();
         try
         {
             var adj = await counts.ApproveAsync(id, User.GetUserId());
@@ -173,6 +180,7 @@ public class StockCountsController(AppDbContext db, StockCountService counts, Lo
     [Authorize(Roles = Roles.Approvers)]
     public async Task<IActionResult> Reject(long id, string? reason)
     {
+        if (await DeniedAsync(id)) return Forbid();
         await RunAsync(() => counts.RejectAsync(id, reason), "Đã trả đợt kiểm kê về để đếm lại.");
         return RedirectToAction(nameof(Details), new { id });
     }
@@ -181,11 +189,18 @@ public class StockCountsController(AppDbContext db, StockCountService counts, Lo
     [Authorize(Roles = Roles.Approvers)]
     public async Task<IActionResult> Cancel(long id)
     {
+        if (await DeniedAsync(id)) return Forbid();
         await RunAsync(() => counts.CancelAsync(id), "Đã hủy đợt kiểm kê và mở khóa nhập/xuất.");
         return RedirectToAction(nameof(Details), new { id });
     }
 
     // ------------------------------------------------------------------
+
+    private async Task<bool> DeniedAsync(long id)
+    {
+        var wh = await db.StockCounts.Where(d => d.Id == id).Select(d => (int?)d.WarehouseId).FirstOrDefaultAsync();
+        return wh != null && !await access.CanAsync(wh.Value);
+    }
 
     private async Task<bool> RunAsync(Func<Task> action, string successMessage)
     {
@@ -210,7 +225,7 @@ public class StockCountsController(AppDbContext db, StockCountService counts, Lo
     }
 }
 
-public class StockAdjustmentsController(AppDbContext db) : Controller
+public class StockAdjustmentsController(AppDbContext db, WarehouseAccess access) : Controller
 {
     public async Task<IActionResult> Details(long id)
     {
@@ -222,6 +237,7 @@ public class StockAdjustmentsController(AppDbContext db) : Controller
             .AsSplitQuery()
             .FirstOrDefaultAsync(x => x.Id == id);
         if (adj == null) return NotFound();
+        if (!await access.CanAsync(adj.WarehouseId)) return Forbid();
 
         ViewBag.CountNo = adj.StockCountId == null ? null
             : await db.StockCounts.Where(c => c.Id == adj.StockCountId).Select(c => c.CountNo).FirstOrDefaultAsync();

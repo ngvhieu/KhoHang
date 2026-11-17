@@ -117,7 +117,7 @@
             var large = StockCountService.IsLargeDiff(l);
             <tr data-sku="@l.Product?.Sku" data-barcode="@l.Product?.Barcode" data-system="@Fmt.Input(l.SystemQty)"
                 class="@(large && showDiff ? "table-danger" : "")">
-                <td>@(l.Location?.Code ?? "—")</td>
+                <td class="kh-code fw-normal">@(l.Location?.Code ?? "—")</td>
                 <td class="kh-code">@l.Product?.Sku</td>
                 <td>
                     @l.Product?.Name

@@ -1,4 +1,5 @@
 @inject KhoHang.Web.Data.AppDbContext Db
+@inject KhoHang.Web.Services.WarehouseAccess Access
 @{
     var ctrl = ViewContext.RouteData.Values["controller"]?.ToString() ?? "";
     var act = ViewContext.RouteData.Values["action"]?.ToString() ?? "";
@@ -25,7 +26,7 @@
         _ => null
     };
 
-    NavCounts counts = isAuth ? await NavCounts.LoadAsync(Db) : null!;
+    NavCounts counts = isAuth ? await NavCounts.LoadAsync(Db, await Access.AllowedAsync()) : null!;
     var roleName = Roles.DisplayName(User.Claims.FirstOrDefault(c => c.Type == System.Security.Claims.ClaimTypes.Role)?.Value ?? "");
     var canEditDocs = User.IsInAnyRole(Roles.DocEditors);
     var canOpenCount = User.IsInAnyRole(Roles.Approvers);
@@ -80,6 +81,14 @@
                     <div class="nav-section">Tồn kho</div>
                     <a class="nav-link @ActiveAction("Inventory", "Index")" asp-controller="Inventory" asp-action="Index"><i class="bi bi-boxes"></i> Tra cứu tồn</a>
                     <a class="nav-link @ActiveAction("Inventory", "StockCard")" asp-controller="Inventory" asp-action="StockCard"><i class="bi bi-journal-text"></i> Thẻ kho</a>
+
+                    <div class="nav-section">Báo cáo</div>
+                    <a class="nav-link @ActiveAction("Reports", "StockMovement")" asp-controller="Reports" asp-action="StockMovement"><i class="bi bi-table"></i> Nhập – xuất – tồn</a>
+                    @if (User.IsInAnyRole(Roles.CostViewers))
+                    {
+                        <a class="nav-link @ActiveAction("Reports", "StockValue")" asp-controller="Reports" asp-action="StockValue"><i class="bi bi-cash-coin"></i> Giá trị tồn</a>
+                    }
+                    <a class="nav-link @ActiveAction("Reports", "Periods")" asp-controller="Reports" asp-action="Periods"><i class="bi bi-calendar2-check"></i> Khóa sổ tháng</a>
 
                     <div class="nav-section">Danh mục</div>
                     <a class="nav-link @Active("Products")" asp-controller="Products" asp-action="Index"><i class="bi bi-tags"></i> Hàng hóa</a>

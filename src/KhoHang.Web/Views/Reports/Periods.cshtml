@@ -1,0 +1,87 @@
+@{
+    ViewData["Title"] = "Khóa sổ cuối tháng";
+    ViewData["Subtitle"] = "Chốt số dư từng kho và mặt hàng. Tháng đã khóa không ghi sổ thêm chứng từ được.";
+    var closed = (List<ClosedPeriod>)ViewBag.Closed;
+    var next = (DateTime?)ViewBag.Next;
+    var nextEnded = ViewBag.NextEnded as bool? ?? false;
+    var blockers = ViewBag.Blockers as List<string> ?? new();
+    var canClose = User.IsInAnyRole(Roles.PeriodClosers);
+    var isAdmin = User.IsInRole(Roles.Admin);
+}
+
+<div class="row g-3">
+    <div class="col-lg-5">
+        <div class="card">
+            <div class="card-header">Tháng cần khóa tiếp theo</div>
+            <div class="card-body">
+                @if (next == null)
+                {
+                    <p class="mb-0 text-secondary">Chưa có giao dịch nào được ghi sổ nên chưa có tháng cần khóa.</p>
+                }
+                else
+                {
+                    <div class="kh-figure-value mb-2">Tháng @next.Value.ToString("MM/yyyy")</div>
+                    @if (!nextEnded)
+                    {
+                        <p class="text-secondary mb-0">Tháng này chưa kết thúc. Khóa sổ được từ ngày @Fmt.Date(next.Value.AddMonths(1)).</p>
+                    }
+                    else if (blockers.Count > 0)
+                    {
+                        <div class="alert alert-warning mb-0">
+                            <div class="fw-semibold mb-1">Còn chứng từ chưa xong trong tháng hoặc trước đó:</div>
+                            <ul class="mb-0 ps-3">
+                                @foreach (var b in blockers) { <li>@b</li> }
+                            </ul>
+                        </div>
+                    }
+                    else if (canClose)
+                    {
+                        <p class="text-secondary">Mọi chứng từ đến hết ngày @Fmt.Date(next.Value.AddMonths(1).AddDays(-1)) đã ghi sổ xong.</p>
+                        <form asp-action="ClosePeriod" method="post"
+                              onsubmit="return confirm('Khóa sổ tháng @next.Value.ToString("MM/yyyy")? Sau khi khóa, chứng từ trong tháng không ghi sổ được nữa.')">
+                            <input type="hidden" name="month" value="@Fmt.InputDate(next)" />
+                            <button class="btn btn-primary"><i class="bi bi-lock"></i> Khóa sổ tháng @next.Value.ToString("MM/yyyy")</button>
+                        </form>
+                    }
+                    else
+                    {
+                        <p class="text-secondary mb-0">Tháng này sẵn sàng khóa sổ. Kế toán kho hoặc quản trị hệ thống thực hiện khóa.</p>
+                    }
+                }
+            </div>
+        </div>
+    </div>
+    <div class="col-lg-7">
+        <div class="card">
+            <div class="card-header">Các tháng đã khóa</div>
+            <div class="table-responsive">
+                <table class="table mb-0">
+                    <thead><tr><th>Tháng</th><th>Đến hết ngày</th><th>Người khóa</th><th>Thời điểm</th><th></th></tr></thead>
+                    <tbody>
+                    @foreach (var p in closed)
+                    {
+                        <tr>
+                            <td class="kh-code">@p.PeriodStart.ToString("MM/yyyy")</td>
+                            <td>@Fmt.Date(p.PeriodEnd)</td>
+                            <td>@p.ClosedByUser?.FullName</td>
+                            <td>@Fmt.DateTimeLocal(p.ClosedAt)</td>
+                            <td class="text-end">
+                                @if (isAdmin && p == closed[0])
+                                {
+                                    <form asp-action="ReopenPeriod" method="post" onsubmit="return confirm('Mở lại sổ tháng @p.PeriodStart.ToString("MM/yyyy")? Số dư đã chốt của tháng này sẽ bị xóa.')">
+                                        <button class="btn btn-sm btn-outline-danger"><i class="bi bi-unlock"></i> Mở lại</button>
+                                    </form>
+                                }
+                            </td>
+                        </tr>
+                    }
+                    @if (closed.Count == 0)
+                    {
+                        <tr><td colspan="5" class="kh-empty">Chưa khóa sổ tháng nào.</td></tr>
+                    }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>

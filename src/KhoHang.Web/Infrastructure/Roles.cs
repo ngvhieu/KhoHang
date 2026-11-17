@@ -22,6 +22,9 @@ public static class Roles
     /// <summary>Xem giá vốn, giá trị tồn.</summary>
     public const string CostViewers = Admin + "," + Manager + "," + Accountant;
 
+    /// <summary>Khóa sổ cuối tháng.</summary>
+    public const string PeriodClosers = Admin + "," + Accountant;
+
     public static readonly string[] All = [Admin, Manager, Storekeeper, Accountant];
 
     public static string DisplayName(string role) => role switch

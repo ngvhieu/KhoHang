@@ -60,7 +60,18 @@ public class GoodsReceiptLine
 
     public decimal Qty { get; set; }
 
-    /// <summary>Đơn giá nhập theo đơn vị tính cơ bản của mặt hàng.</summary>
+    /// <summary>Đơn vị tính trên dòng phiếu; null = đơn vị cơ bản của mặt hàng.</summary>
+    public int? UnitId { get; set; }
+    public Unit? Unit { get; set; }
+
+    /// <summary>Số đơn vị cơ bản trong 1 đơn vị của dòng, chốt khi lưu phiếu.</summary>
+    public decimal ConversionRate { get; set; } = 1;
+
+    /// <summary>Số lượng quy về đơn vị cơ bản (dùng cho mọi tính toán tồn kho).</summary>
+    [System.ComponentModel.DataAnnotations.Schema.NotMapped]
+    public decimal BaseQty => Qty * ConversionRate;
+
+    /// <summary>Đơn giá nhập theo đơn vị của dòng (giá theo đơn vị cơ bản = UnitCost / ConversionRate).</summary>
     public decimal UnitCost { get; set; }
 }
 
@@ -118,6 +129,18 @@ public class GoodsIssueLine
 
     public decimal Qty { get; set; }
 
+    /// <summary>Đơn vị tính trên dòng phiếu; null = đơn vị cơ bản của mặt hàng.</summary>
+    public int? UnitId { get; set; }
+    public Unit? Unit { get; set; }
+
+    /// <summary>Số đơn vị cơ bản trong 1 đơn vị của dòng, chốt khi lưu phiếu.</summary>
+    public decimal ConversionRate { get; set; } = 1;
+
+    /// <summary>Số lượng quy về đơn vị cơ bản (dùng cho mọi tính toán tồn kho).</summary>
+    [System.ComponentModel.DataAnnotations.Schema.NotMapped]
+    public decimal BaseQty => Qty * ConversionRate;
+
+    /// <summary>Đơn giá bán theo đơn vị của dòng.</summary>
     public decimal UnitPrice { get; set; }
 
     public List<GoodsIssueAllocation> Allocations { get; set; } = new();

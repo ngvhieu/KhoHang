@@ -76,3 +76,65 @@
         </form>
     </div>
 </div>
+
+@if (Model.Id != 0)
+{
+    var productUnits = (List<ProductUnit>)ViewBag.ProductUnits;
+    var baseUnit = ((List<SelectListItem>)ViewBag.Units).FirstOrDefault(u => u.Value == Model.UnitId.ToString())?.Text ?? "";
+    <div class="card mt-3" style="max-width:820px">
+        <div class="card-header">Đơn vị quy đổi</div>
+        <div class="card-body pb-2">
+            <p class="text-secondary mb-3">Dùng khi nhập, xuất theo thùng, hộp… Tồn kho vẫn tính theo đơn vị cơ bản (@baseUnit). Mỗi đơn vị có thể có mã vạch riêng để quét.</p>
+            @if (productUnits.Count > 0)
+            {
+                <table class="table table-sm mb-3">
+                    <thead><tr><th>Đơn vị</th><th class="num">Bằng</th><th>Mã vạch</th><th></th></tr></thead>
+                    <tbody>
+                    @foreach (var u in productUnits)
+                    {
+                        <tr>
+                            <td>1 @u.Unit?.Name</td>
+                            <td class="num">@Fmt.Num(u.ConversionRate) @baseUnit</td>
+                            <td>@u.Barcode</td>
+                            <td class="text-end">
+                                <form asp-action="RemoveUnit" asp-route-id="@Model.Id" method="post" data-confirm="Xóa đơn vị @u.Unit?.Name?">
+                                    <input type="hidden" name="productUnitId" value="@u.Id" />
+                                    <button class="btn btn-sm btn-outline-danger" aria-label="Xóa đơn vị @u.Unit?.Name"><i class="bi bi-x-lg"></i></button>
+                                </form>
+                            </td>
+                        </tr>
+                    }
+                    </tbody>
+                </table>
+            }
+            <form asp-action="AddUnit" asp-route-id="@Model.Id" method="post" class="row g-2 align-items-end">
+                <div class="col-md-3">
+                    <label class="form-label" for="unitId">Đơn vị</label>
+                    <select name="unitId" id="unitId" class="form-select">
+                        @foreach (var u in ((List<SelectListItem>)ViewBag.Units).Where(u => u.Value != Model.UnitId.ToString()))
+                        {
+                            <!option value="@u.Value">@u.Text</!option>
+                        }
+                    </select>
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label" for="conversionRate">Bằng bao nhiêu @baseUnit</label>
+                    <input name="conversionRate" id="conversionRate" type="number" step="any" min="0" class="form-control" required />
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label" for="unitBarcode">Mã vạch (không bắt buộc)</label>
+                    <input name="barcode" id="unitBarcode" class="form-control" />
+                </div>
+                <div class="col-md-2"><button class="btn btn-outline-primary w-100"><i class="bi bi-plus-lg"></i> Thêm</button></div>
+            </form>
+        </div>
+    </div>
+}
+
+@section Scripts {
+    <script>
+        document.querySelectorAll('form[data-confirm]').forEach(function (f) {
+            f.addEventListener('submit', function (e) { if (!confirm(f.dataset.confirm)) e.preventDefault(); });
+        });
+    </script>
+}

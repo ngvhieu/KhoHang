@@ -7,6 +7,9 @@ public record ProductOption(int Id, string Sku, string? Barcode, string Name, st
 
 public record LocationOption(int Id, int WarehouseId, string Code);
 
+/// <summary>Đơn vị quy đổi của một mặt hàng, dùng trên form phiếu.</summary>
+public record UnitOption(int Id, string Name, decimal Rate, string? Barcode);
+
 // ---------------- Tài khoản ----------------
 
 public class LoginVm
@@ -73,6 +76,9 @@ public class UserFormVm
     [DataType(DataType.Password)]
     [Display(Name = "Mật khẩu")]
     public string? Password { get; set; }
+
+    /// <summary>Kho được giao; để trống = mọi kho.</summary>
+    public List<int> WarehouseIds { get; set; } = new();
 }
 
 // ---------------- Phiếu nhập ----------------
@@ -106,6 +112,7 @@ public class ReceiptFormVm
 public class ReceiptLineVm
 {
     public int ProductId { get; set; }
+    public int? UnitId { get; set; }
     public int? LocationId { get; set; }
     public string? LotNo { get; set; }
     public DateTime? ExpDate { get; set; }
@@ -144,6 +151,7 @@ public class IssueFormVm
 public class IssueLineVm
 {
     public int ProductId { get; set; }
+    public int? UnitId { get; set; }
     public int? LocationId { get; set; }
     public decimal Qty { get; set; }
     public decimal UnitPrice { get; set; }
@@ -227,6 +235,7 @@ public class TransferFormVm
 public class TransferLineVm
 {
     public int ProductId { get; set; }
+    public int? UnitId { get; set; }
     public int? FromLocationId { get; set; }
     public int? ToLocationId { get; set; }
     public decimal Qty { get; set; }

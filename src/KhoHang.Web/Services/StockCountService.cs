@@ -205,6 +205,8 @@ public class StockCountService(AppDbContext db, StockService stock, DocumentNumb
         if (count.Status != CountStatus.Pending)
             throw new BusinessException("Chỉ duyệt được đợt kiểm kê đang Chờ duyệt.");
 
+        await stock.EnsurePeriodOpenAsync(count.CountDate);
+
         var lines = await db.StockCountLines.Where(l => l.CountId == id).OrderBy(l => l.Id).ToListAsync();
         var diffLines = lines.Where(l => l.DiffQty is { } d && d != 0).ToList();
 

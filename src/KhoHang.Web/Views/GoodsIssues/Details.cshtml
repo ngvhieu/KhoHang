@@ -78,7 +78,7 @@
                 <td>@no</td>
                 <td class="kh-code">@l.Product?.Sku</td>
                 <td>@l.Product?.Name</td>
-                <td>@l.Product?.Unit?.Name</td>
+                <td>@(l.Unit?.Name ?? l.Product?.Unit?.Name)</td>
                 <td class="small">
                     @if (l.Allocations.Count > 0)
                     {
@@ -101,7 +101,7 @@
                     var av = available.TryGetValue(l.ProductId, out var v) ? v : 0;
                     <td class="num d-print-none @(av < l.Qty ? "text-danger fw-semibold" : "")">@Fmt.Num(av)</td>
                 }
-                <td class="num">@Fmt.Num(l.Qty)</td>
+                <td class="num">@Fmt.Num(l.Qty)@if (l.ConversionRate != 1) { <div class="small text-secondary">= @Fmt.Num(l.BaseQty) @l.Product?.Unit?.Name</div> }</td>
                 <td class="num">@Fmt.Money(l.UnitPrice)</td>
                 <td class="num">@Fmt.Money(l.Qty * l.UnitPrice)</td>
             </tr>

@@ -46,7 +46,7 @@
                 <td>@no</td>
                 <td class="kh-code">@l.Product?.Sku</td>
                 <td>@l.Product?.Name</td>
-                <td>@(l.Location?.Code ?? "—")</td>
+                <td class="kh-code fw-normal">@(l.Location?.Code ?? "—")</td>
                 <td>@l.Lot?.LotNo</td>
                 <td>@l.Product?.Unit?.Name</td>
                 <td class="num fw-semibold @(l.QtyChange > 0 ? "text-success" : "text-danger")">@(l.QtyChange > 0 ? "+" : "")@Fmt.Num(l.QtyChange)</td>

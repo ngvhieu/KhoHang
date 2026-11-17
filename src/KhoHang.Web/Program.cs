@@ -43,11 +43,14 @@ builder.Services.AddAuthorization(options =>
     options.FallbackPolicy = new AuthorizationPolicyBuilder().RequireAuthenticatedUser().Build();
 });
 
+builder.Services.AddHttpContextAccessor();
+builder.Services.AddScoped<WarehouseAccess>();
 builder.Services.AddScoped<DocumentNumberService>();
 builder.Services.AddScoped<StockService>();
 builder.Services.AddScoped<LookupService>();
 builder.Services.AddScoped<TransferService>();
 builder.Services.AddScoped<StockCountService>();
+builder.Services.AddScoped<ReportService>();
 
 var app = builder.Build();
 

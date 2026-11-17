@@ -26,3 +26,13 @@ public class AppUser
 
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 }
+
+/// <summary>Kho được giao cho người dùng. Người dùng không được giao kho nào thì thao tác được mọi kho.</summary>
+public class UserWarehouse
+{
+    public int UserId { get; set; }
+    public AppUser? User { get; set; }
+
+    public int WarehouseId { get; set; }
+    public Warehouse? Warehouse { get; set; }
+}

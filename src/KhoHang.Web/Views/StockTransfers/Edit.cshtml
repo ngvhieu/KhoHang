@@ -14,10 +14,11 @@
                     <!option value="">-- Chọn hàng --</!option>
                     @foreach (var p in products)
                     {
-                        <!option value="@p.Id" data-sku="@p.Sku" data-barcode="@p.Barcode" selected="@(p.Id == l.ProductId)">@p.Sku - @p.Name (@p.UnitName)</!option>
+                        <!option value="@p.Id" data-sku="@p.Sku" data-barcode="@p.Barcode" data-unit="@p.UnitName" selected="@(p.Id == l.ProductId)">@p.Sku - @p.Name (@p.UnitName)</!option>
                     }
                 </select>
             </td>
+            <td><select name="Lines[@idx].UnitId" class="form-select form-select-sm unit-select" data-selected="@l.UnitId" aria-label="Đơn vị tính"></select></td>
             <td>
                 <select name="Lines[@idx].FromLocationId" class="form-select form-select-sm location-select" data-wh-source="FromWarehouseId">
                     <!option value="">(Tự chọn theo FEFO)</!option>
@@ -49,6 +50,8 @@
     <div class="alert alert-warning"><i class="bi bi-arrow-return-left"></i> Phiếu bị trả về: @Model.RejectReason</div>
 }
 
+<script id="product-units" type="application/json">@Json.Serialize(ViewBag.ProductUnits)</script>
+
 <form asp-action="Save" method="post">
     <input type="hidden" asp-for="Id" />
     <div asp-validation-summary="All" class="alert alert-danger py-2"></div>
@@ -65,7 +68,7 @@
             </div>
             <div class="col-md-3">
                 <label asp-for="ToWarehouseId" class="form-label"></label>
-                <select asp-for="ToWarehouseId" asp-items="warehouses" class="form-select"></select>
+                <select asp-for="ToWarehouseId" asp-items="(List<SelectListItem>)ViewBag.AllWarehouses" class="form-select"></select>
                 <div class="form-text">Chọn trùng kho đi để chuyển vị trí (đổi ô kệ) trong cùng kho.</div>
             </div>
             <div class="col-md-4">
@@ -85,7 +88,7 @@
             <table id="lines" class="table table-sm mb-0" data-available="true" data-warehouse="FromWarehouseId">
                 <thead>
                 <tr>
-                    <th style="width:40px">#</th><th>Hàng hóa</th><th>Lấy từ vị trí (kho đi)</th><th>Cất vào vị trí (kho đến)</th>
+                    <th style="width:40px">#</th><th>Hàng hóa</th><th>ĐVT</th><th>Lấy từ vị trí (kho đi)</th><th>Cất vào vị trí (kho đến)</th>
                     <th class="num">Tồn khả dụng</th><th class="num" style="width:120px">Số lượng</th><th></th>
                 </tr>
                 </thead>

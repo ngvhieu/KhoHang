@@ -8,8 +8,27 @@ public static class DbSeeder
 {
     public static async Task SeedAsync(AppDbContext db)
     {
-        // Bản MVP: tự tạo database nếu chưa có. Khi cấu trúc ổn định, chuyển sang EF Core Migrations (xem README).
-        await db.Database.EnsureCreatedAsync();
+        // Database cũ tạo bằng EnsureCreated (chưa có bảng lịch sử migration) thì không tự nâng cấp được
+        if (await db.Database.CanConnectAsync())
+        {
+            var applied = await db.Database.GetAppliedMigrationsAsync();
+            if (!applied.Any())
+            {
+                var conn = db.Database.GetDbConnection();
+                await conn.OpenAsync();
+                await using var cmd = conn.CreateCommand();
+                cmd.CommandText = "SELECT COUNT(*) FROM sys.tables WHERE name = 'Users'";
+                var hasTables = Convert.ToInt32(await cmd.ExecuteScalarAsync()) > 0;
+                await conn.CloseAsync();
+                if (hasTables)
+                    throw new InvalidOperationException(
+                        "Database được tạo bằng EnsureCreated trước khi dùng migration. Xem mục 9 trong README để đánh dấu " +
+                        "migration InitialCreate là đã áp dụng (hoặc xóa database thử nghiệm rồi chạy lại).");
+            }
+        }
+
+        // Tạo mới hoặc nâng cấp cấu trúc database theo các migration trong Data/Migrations
+        await db.Database.MigrateAsync();
 
         if (!await db.Users.AnyAsync())
         {

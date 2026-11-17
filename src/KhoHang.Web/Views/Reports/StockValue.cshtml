@@ -1,0 +1,79 @@
+@using KhoHang.Web.Services
+@{
+    ViewData["Title"] = "Giá trị tồn kho";
+    ViewData["Subtitle"] = $"Tồn thực nhân giá vốn bình quân, tính đến {Fmt.DateTimeLocal(DateTime.UtcNow)}.";
+    var rows = (List<StockValueRow>)ViewBag.Rows;
+    var warehouseId = (int?)ViewBag.WarehouseId;
+    var categoryId = (int?)ViewBag.CategoryId;
+}
+
+@section Actions {
+    <a asp-action="StockValueExcel" asp-route-warehouseId="@warehouseId" asp-route-categoryId="@categoryId" class="btn btn-outline-primary">
+        <i class="bi bi-file-earmark-spreadsheet"></i> Xuất Excel
+    </a>
+}
+
+<form method="get" class="row g-2 mb-3">
+    <div class="col-md-3">
+        <select name="warehouseId" class="form-select" aria-label="Kho">
+            <!option value="">Mọi kho</!option>
+            @foreach (var w in (List<SelectListItem>)ViewBag.Warehouses)
+            {
+                <!option value="@w.Value" selected="@(w.Value == warehouseId?.ToString())">@w.Text</!option>
+            }
+        </select>
+    </div>
+    <div class="col-md-3">
+        <select name="categoryId" class="form-select" aria-label="Nhóm hàng">
+            <!option value="">Mọi nhóm hàng</!option>
+            @foreach (var c in (List<SelectListItem>)ViewBag.Categories)
+            {
+                <!option value="@c.Value" selected="@(c.Value == categoryId?.ToString())">@c.Text</!option>
+            }
+        </select>
+    </div>
+    <div class="col-md-2"><button class="btn btn-outline-secondary w-100"><i class="bi bi-funnel"></i> Lọc</button></div>
+</form>
+
+<div class="card">
+    <div class="table-responsive">
+        <table class="table table-hover mb-0">
+            <thead>
+            <tr>
+                <th>Mã hàng</th><th>Tên hàng</th><th>Nhóm hàng</th><th>Kho</th>
+                <th class="num">Tồn thực</th><th class="num">Đã giữ chỗ</th><th class="num">Giá vốn bình quân</th><th class="num">Giá trị tồn</th>
+            </tr>
+            </thead>
+            <tbody>
+            @foreach (var g in rows.GroupBy(r => r.CategoryName ?? "Chưa phân nhóm"))
+            {
+                foreach (var r in g)
+                {
+                    <tr>
+                        <td><a asp-controller="Inventory" asp-action="StockCard" asp-route-productId="@r.ProductId">@r.Sku</a></td>
+                        <td>@r.Name</td>
+                        <td>@g.Key</td>
+                        <td>@r.WarehouseCode</td>
+                        <td class="num">@Fmt.Num(r.Qty) <span class="text-secondary">@r.UnitName</span></td>
+                        <td class="num">@(r.Reserved != 0 ? Fmt.Num(r.Reserved) : "")</td>
+                        <td class="num">@Fmt.Money(r.AvgCost)</td>
+                        <td class="num">@Fmt.Money(r.Value)</td>
+                    </tr>
+                }
+                <tr class="table-light">
+                    <td colspan="7" class="text-end">Cộng nhóm @g.Key</td>
+                    <td class="num fw-semibold">@Fmt.Money(g.Sum(r => r.Value))</td>
+                </tr>
+            }
+            @if (rows.Count == 0)
+            {
+                <tr><td colspan="8" class="kh-empty">Không có hàng tồn với bộ lọc đã chọn.</td></tr>
+            }
+            </tbody>
+            @if (rows.Count > 0)
+            {
+                <tfoot><tr><td colspan="7">Tổng giá trị tồn kho</td><td class="num">@Fmt.Money(rows.Sum(r => r.Value))</td></tr></tfoot>
+            }
+        </table>
+    </div>
+</div>

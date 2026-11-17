@@ -10,7 +10,7 @@ using Microsoft.EntityFrameworkCore;
 namespace KhoHang.Web.Controllers;
 
 public class GoodsReceiptsController(
-    AppDbContext db, StockService stock, DocumentNumberService numbers, LookupService lookups) : Controller
+    AppDbContext db, StockService stock, DocumentNumberService numbers, LookupService lookups, WarehouseAccess access) : Controller
 {
     public async Task<IActionResult> Index(string? q, DocStatus? status, int? warehouseId, DateTime? from, DateTime? to, int page = 1)
     {
@@ -23,6 +23,7 @@ public class GoodsReceiptsController(
         }
         if (status != null) query = query.Where(r => r.Status == status);
         if (warehouseId != null) query = query.Where(r => r.WarehouseId == warehouseId);
+        if (await access.AllowedAsync() is { } allowed) query = query.Where(r => allowed.Contains(r.WarehouseId));
         if (from != null) query = query.Where(r => r.ReceiptDate >= from.Value.Date);
         if (to != null) query = query.Where(r => r.ReceiptDate <= to.Value.Date);
 
@@ -39,12 +40,14 @@ public class GoodsReceiptsController(
 
     public async Task<IActionResult> Details(long id)
     {
+        if (await DeniedAsync(id)) return Forbid();
         var r = await db.GoodsReceipts
             .Include(x => x.Warehouse)
             .Include(x => x.Supplier)
             .Include(x => x.CreatedByUser)
             .Include(x => x.ApprovedByUser)
             .Include(x => x.Lines.OrderBy(l => l.Id)).ThenInclude(l => l.Product).ThenInclude(p => p!.Unit)
+            .Include(x => x.Lines).ThenInclude(l => l.Unit)
             .Include(x => x.Lines).ThenInclude(l => l.Location)
             .AsSplitQuery()
             .FirstOrDefaultAsync(x => x.Id == id);
@@ -64,6 +67,7 @@ public class GoodsReceiptsController(
     [Authorize(Roles = Roles.DocEditors)]
     public async Task<IActionResult> Edit(long id)
     {
+        if (await DeniedAsync(id)) return Forbid();
         var r = await db.GoodsReceipts.Include(x => x.Lines.OrderBy(l => l.Id)).FirstOrDefaultAsync(x => x.Id == id);
         if (r == null) return NotFound();
         if (r.Status != DocStatus.Draft)
@@ -85,6 +89,7 @@ public class GoodsReceiptsController(
             Lines = r.Lines.Select(l => new ReceiptLineVm
             {
                 ProductId = l.ProductId,
+                UnitId = l.UnitId,
                 LocationId = l.LocationId,
                 LotNo = l.LotNo,
                 ExpDate = l.ExpDate,
@@ -105,7 +110,8 @@ public class GoodsReceiptsController(
         foreach (var key in ModelState.Keys.Where(k => k.StartsWith("Lines", StringComparison.Ordinal)).ToList())
             ModelState.Remove(key);
         vm.Lines = vm.Lines.Where(l => l.ProductId > 0).ToList();
-        await ValidateAsync(vm);
+        if (!await access.CanAsync(vm.WarehouseId) || (vm.Id != 0 && await DeniedAsync(vm.Id))) return Forbid();
+        var units = await ValidateAsync(vm);
 
         if (!ModelState.IsValid)
         {
@@ -124,7 +130,7 @@ public class GoodsReceiptsController(
                 CreatedById = User.GetUserId()
             };
             MapHeader(vm, r);
-            r.Lines = MapLines(vm);
+            r.Lines = MapLines(vm, units);
             db.GoodsReceipts.Add(r);
             await db.SaveChangesAsync();
             await tx.CommitAsync();
@@ -142,7 +148,7 @@ public class GoodsReceiptsController(
             r = existing;
             MapHeader(vm, r);
             db.GoodsReceiptLines.RemoveRange(r.Lines);
-            foreach (var line in MapLines(vm))
+            foreach (var line in MapLines(vm, units))
             {
                 line.ReceiptId = r.Id;
                 db.GoodsReceiptLines.Add(line);
@@ -161,6 +167,7 @@ public class GoodsReceiptsController(
     [Authorize(Roles = Roles.DocEditors)]
     public async Task<IActionResult> Submit(long id)
     {
+        if (await DeniedAsync(id)) return Forbid();
         await RunAsync(() => stock.SubmitReceiptAsync(id), "Đã gửi duyệt phiếu.");
         return RedirectToAction(nameof(Details), new { id });
     }
@@ -169,6 +176,7 @@ public class GoodsReceiptsController(
     [Authorize(Roles = Roles.Approvers)]
     public async Task<IActionResult> Approve(long id)
     {
+        if (await DeniedAsync(id)) return Forbid();
         await RunAsync(() => stock.ApproveReceiptAsync(id, User.GetUserId(), User.IsInRole(Roles.Admin)), "Đã duyệt phiếu.");
         return RedirectToAction(nameof(Details), new { id });
     }
@@ -177,6 +185,7 @@ public class GoodsReceiptsController(
     [Authorize(Roles = Roles.Approvers)]
     public async Task<IActionResult> Reject(long id, string? reason)
     {
+        if (await DeniedAsync(id)) return Forbid();
         await RunAsync(() => stock.RejectReceiptAsync(id, reason), "Đã trả phiếu về Nháp.");
         return RedirectToAction(nameof(Details), new { id });
     }
@@ -185,6 +194,7 @@ public class GoodsReceiptsController(
     [Authorize(Roles = Roles.DocEditors)]
     public async Task<IActionResult> Post(long id)
     {
+        if (await DeniedAsync(id)) return Forbid();
         await RunAsync(() => stock.PostReceiptAsync(id, User.GetUserId()), "Đã ghi sổ: tồn kho đã được cộng.");
         return RedirectToAction(nameof(Details), new { id });
     }
@@ -193,6 +203,7 @@ public class GoodsReceiptsController(
     [Authorize(Roles = Roles.Approvers)]
     public async Task<IActionResult> Cancel(long id)
     {
+        if (await DeniedAsync(id)) return Forbid();
         await RunAsync(() => stock.CancelReceiptAsync(id), "Đã hủy phiếu.");
         return RedirectToAction(nameof(Details), new { id });
     }
@@ -201,12 +212,20 @@ public class GoodsReceiptsController(
     [Authorize(Roles = Roles.DocEditors)]
     public async Task<IActionResult> Delete(long id)
     {
+        if (await DeniedAsync(id)) return Forbid();
         if (await RunAsync(() => stock.DeleteReceiptAsync(id), "Đã xóa phiếu nháp."))
             return RedirectToAction(nameof(Index));
         return RedirectToAction(nameof(Details), new { id });
     }
 
     // ------------------------------------------------------------------
+
+    /// <summary>Phiếu không tồn tại hoặc thuộc kho người dùng không được giao.</summary>
+    private async Task<bool> DeniedAsync(long id)
+    {
+        var wh = await db.GoodsReceipts.Where(d => d.Id == id).Select(d => (int?)d.WarehouseId).FirstOrDefaultAsync();
+        return wh != null && !await access.CanAsync(wh.Value);
+    }
 
     private async Task<bool> RunAsync(Func<Task> action, string successMessage)
     {
@@ -223,8 +242,9 @@ public class GoodsReceiptsController(
         }
     }
 
-    private async Task ValidateAsync(ReceiptFormVm vm)
+    private async Task<Func<int, int?, (int? UnitId, decimal Rate)?>> ValidateAsync(ReceiptFormVm vm)
     {
+        var units = await lookups.UnitResolverAsync(vm.Lines.Select(l => l.ProductId));
         if (vm.Lines.Count == 0)
             ModelState.AddModelError("", "Phiếu phải có ít nhất một dòng hàng.");
         if (vm.ReceiptType == ReceiptType.Purchase && vm.SupplierId == null)
@@ -245,6 +265,8 @@ public class GoodsReceiptsController(
                 ModelState.AddModelError("", $"Dòng {n}: mặt hàng không tồn tại.");
                 continue;
             }
+            if (units(l.ProductId, l.UnitId) == null)
+                ModelState.AddModelError("", $"Dòng {n} ({p.Sku}): đơn vị tính không thuộc mặt hàng này.");
             if (l.Qty <= 0)
                 ModelState.AddModelError("", $"Dòng {n} ({p.Sku}): số lượng phải lớn hơn 0.");
             if (l.UnitCost < 0)
@@ -256,6 +278,7 @@ public class GoodsReceiptsController(
             if (p.TrackExpiry && l.ExpDate == null)
                 ModelState.AddModelError("", $"Dòng {n} ({p.Sku}): vui lòng nhập hạn sử dụng.");
         }
+        return units;
     }
 
     private static void MapHeader(ReceiptFormVm vm, GoodsReceipt r)
@@ -267,10 +290,12 @@ public class GoodsReceiptsController(
         r.Note = vm.Note?.Trim();
     }
 
-    private static List<GoodsReceiptLine> MapLines(ReceiptFormVm vm) =>
+    private static List<GoodsReceiptLine> MapLines(ReceiptFormVm vm, Func<int, int?, (int? UnitId, decimal Rate)?> units) =>
         vm.Lines.Select(l => new GoodsReceiptLine
         {
             ProductId = l.ProductId,
+            UnitId = units(l.ProductId, l.UnitId)!.Value.UnitId,
+            ConversionRate = units(l.ProductId, l.UnitId)!.Value.Rate,
             LocationId = l.LocationId,
             LotNo = l.LotNo,
             ExpDate = l.ExpDate?.Date,
@@ -283,6 +308,7 @@ public class GoodsReceiptsController(
         ViewBag.Warehouses = await lookups.WarehousesAsync();
         ViewBag.Suppliers = await lookups.SuppliersAsync();
         ViewBag.Products = await lookups.ProductOptionsAsync();
+        ViewBag.ProductUnits = await lookups.ProductUnitsAsync();
         ViewBag.Locations = await lookups.LocationOptionsAsync();
     }
 }

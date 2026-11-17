@@ -45,6 +45,21 @@
                     </div>
                 </div>
             </div>
+
+            <fieldset class="mt-4" id="warehouse-scope">
+                <legend class="form-label mb-1">Kho được giao</legend>
+                <p class="form-text mt-0 mb-2">Người dùng chỉ thấy và thao tác phiếu, tồn kho của các kho được chọn. Không chọn kho nào thì được thao tác mọi kho. Quản trị hệ thống luôn có mọi kho.</p>
+                <div class="d-flex flex-wrap gap-3">
+                    @foreach (var w in (List<(int Id, string Text)>)ViewBag.AllWarehouses)
+                    {
+                        <div class="form-check">
+                            <input class="form-check-input" type="checkbox" name="WarehouseIds" value="@w.Id" id="wh-@w.Id" checked="@Model.WarehouseIds.Contains(w.Id)" />
+                            <label class="form-check-label" for="wh-@w.Id">@w.Text</label>
+                        </div>
+                    }
+                </div>
+            </fieldset>
+
             <div class="mt-4">
                 <button type="submit" class="btn btn-primary">Lưu</button>
                 <a asp-action="Index" class="btn btn-link">Quay lại</a>

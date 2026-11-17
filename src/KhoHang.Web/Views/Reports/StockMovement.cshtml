@@ -1,0 +1,89 @@
+@using KhoHang.Web.Services
+@{
+    ViewData["Title"] = "Nhập – xuất – tồn";
+    var rows = (List<MovementRow>)ViewBag.Rows;
+    var from = (DateTime)ViewBag.From;
+    var to = (DateTime)ViewBag.To;
+    var warehouseId = (int?)ViewBag.WarehouseId;
+    var categoryId = (int?)ViewBag.CategoryId;
+    var canSeeCost = (bool)ViewBag.CanSeeCost;
+    ViewData["Subtitle"] = $"Từ {Fmt.Date(from)} đến {Fmt.Date(to)}. Chuyển kho và điều chỉnh tính ròng (tăng trừ giảm).";
+}
+
+@section Actions {
+    <a asp-action="StockMovementExcel" asp-route-from="@Fmt.InputDate(from)" asp-route-to="@Fmt.InputDate(to)"
+       asp-route-warehouseId="@warehouseId" asp-route-categoryId="@categoryId" class="btn btn-outline-primary">
+        <i class="bi bi-file-earmark-spreadsheet"></i> Xuất Excel
+    </a>
+}
+
+<form method="get" class="row g-2 mb-3">
+    <div class="col-6 col-md-2"><input type="date" name="from" value="@Fmt.InputDate(from)" class="form-control" aria-label="Từ ngày" /></div>
+    <div class="col-6 col-md-2"><input type="date" name="to" value="@Fmt.InputDate(to)" class="form-control" aria-label="Đến ngày" /></div>
+    <div class="col-md-3">
+        <select name="warehouseId" class="form-select" aria-label="Kho">
+            <!option value="">Mọi kho</!option>
+            @foreach (var w in (List<SelectListItem>)ViewBag.Warehouses)
+            {
+                <!option value="@w.Value" selected="@(w.Value == warehouseId?.ToString())">@w.Text</!option>
+            }
+        </select>
+    </div>
+    <div class="col-md-3">
+        <select name="categoryId" class="form-select" aria-label="Nhóm hàng">
+            <!option value="">Mọi nhóm hàng</!option>
+            @foreach (var c in (List<SelectListItem>)ViewBag.Categories)
+            {
+                <!option value="@c.Value" selected="@(c.Value == categoryId?.ToString())">@c.Text</!option>
+            }
+        </select>
+    </div>
+    <div class="col-md-2"><button class="btn btn-outline-secondary w-100"><i class="bi bi-funnel"></i> Xem báo cáo</button></div>
+</form>
+
+<div class="card">
+    <div class="table-responsive">
+        <table class="table table-hover mb-0">
+            <thead>
+            <tr>
+                <th>Mã hàng</th><th>Tên hàng</th><th>ĐVT</th>
+                <th class="num">Tồn đầu</th><th class="num">Nhập</th><th class="num">Xuất</th>
+                <th class="num">Chuyển kho</th><th class="num">Điều chỉnh</th><th class="num">Tồn cuối</th>
+                @if (canSeeCost) { <th class="num">Giá trị cuối kỳ</th> }
+            </tr>
+            </thead>
+            <tbody>
+            @foreach (var r in rows)
+            {
+                <tr>
+                    <td><a asp-controller="Inventory" asp-action="StockCard" asp-route-productId="@r.ProductId"
+                           asp-route-warehouseId="@warehouseId" asp-route-from="@Fmt.InputDate(from)" asp-route-to="@Fmt.InputDate(to)">@r.Sku</a></td>
+                    <td>@r.Name</td>
+                    <td>@r.UnitName</td>
+                    <td class="num">@Fmt.Num(r.OpeningQty)</td>
+                    <td class="num">@(r.InQty != 0 ? Fmt.Num(r.InQty) : "")</td>
+                    <td class="num">@(r.OutQty != 0 ? Fmt.Num(r.OutQty) : "")</td>
+                    <td class="num">@(r.TransferQty != 0 ? (r.TransferQty > 0 ? "+" : "") + Fmt.Num(r.TransferQty) : "")</td>
+                    <td class="num @(r.AdjustQty < 0 ? "text-danger" : "")">@(r.AdjustQty != 0 ? (r.AdjustQty > 0 ? "+" : "") + Fmt.Num(r.AdjustQty) : "")</td>
+                    <td class="num fw-semibold">@Fmt.Num(r.ClosingQty)</td>
+                    @if (canSeeCost) { <td class="num">@Fmt.Money(r.ClosingValue)</td> }
+                </tr>
+            }
+            @if (rows.Count == 0)
+            {
+                <tr><td colspan="10" class="kh-empty">Không có tồn hay phát sinh nào trong kỳ với bộ lọc đã chọn.</td></tr>
+            }
+            </tbody>
+            @if (rows.Count > 0 && canSeeCost)
+            {
+                <tfoot>
+                <tr>
+                    <td colspan="9">Tổng giá trị cuối kỳ</td>
+                    <td class="num">@Fmt.Money(rows.Sum(r => r.ClosingValue))</td>
+                </tr>
+                </tfoot>
+            }
+        </table>
+    </div>
+</div>
+<p class="small text-secondary mt-2">Số lượng tính theo đơn vị cơ bản của từng mặt hàng. Giá trị tính theo giá vốn bình quân tại thời điểm phát sinh.</p>

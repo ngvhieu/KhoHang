@@ -415,6 +415,7 @@ h1, h2, h3, h4, h5, .h1, .h2, .h3, .h4, .h5,
 .btn-link { --bs-btn-color: var(--kh-steel); --bs-btn-font-weight: 500; }
 
 .form-control, .form-select {
+    background-color: #fff;
     border-color: #c9cfc8;
     border-radius: 4px;
 }
@@ -734,6 +735,7 @@ a.kh-figure:hover { background: var(--kh-surface-2); text-decoration: none; colo
 #lines td { padding: 6px; }
 #lines .form-control, #lines .form-select { min-width: 90px; }
 #lines .product-cell { min-width: 260px; }
+#lines .unit-select { min-width: 150px; }
 #lines .line-no { font-weight: 600; }
 
 /* ---------------------------------------------------------------------

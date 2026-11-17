@@ -12,6 +12,39 @@
     const quickAdd = document.getElementById('quick-add');
     const showAvailable = table.dataset.available === 'true';
     const nf = new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 4 });
+    // Đơn vị quy đổi theo mặt hàng: { productId: [{ id, name, rate, barcode }] }
+    const unitsByProduct = (function () {
+        try { return JSON.parse(document.getElementById('product-units')?.textContent || '{}') || {}; }
+        catch (e) { return {}; }
+    })();
+
+    function productOption(tr) {
+        const sel = tr.querySelector('.product-select');
+        return sel ? sel.options[sel.selectedIndex] : null;
+    }
+
+    // Ô đơn vị: đơn vị cơ bản (giá trị rỗng) và các đơn vị quy đổi của mặt hàng đang chọn
+    function fillUnits(tr, keepValue) {
+        const sel = tr.querySelector('.unit-select');
+        if (!sel) return;
+        const opt = productOption(tr);
+        const productId = opt ? opt.value : '';
+        const wanted = keepValue !== undefined ? keepValue : (sel.dataset.selected || sel.value || '');
+        sel.innerHTML = '';
+        const base = document.createElement('option');
+        base.value = '';
+        base.textContent = productId ? (opt.dataset.unit || 'Đơn vị cơ bản') : '';
+        sel.appendChild(base);
+        (unitsByProduct[productId] || []).forEach(function (u) {
+            const o = document.createElement('option');
+            o.value = u.id;
+            o.textContent = u.name + ' (' + nf.format(u.rate) + ' ' + (opt.dataset.unit || '') + ')';
+            sel.appendChild(o);
+        });
+        sel.value = Array.from(sel.options).some(function (o) { return o.value === String(wanted); }) ? String(wanted) : '';
+        sel.disabled = !productId;
+        delete sel.dataset.selected;
+    }
 
     function rows() {
         return Array.from(tbody.querySelectorAll('tr'));
@@ -67,20 +100,22 @@
             cell.textContent = '';
             return;
         }
+        const baseUnit = productOption(tr)?.dataset.unit || '';
         fetch('/Inventory/Available?warehouseId=' + encodeURIComponent(wh) + '&productId=' + encodeURIComponent(productId))
             .then(function (r) { return r.json(); })
             .then(function (d) {
-                cell.textContent = d.text;
+                cell.textContent = d.text + (baseUnit ? ' ' + baseUnit : '');
                 cell.classList.toggle('text-danger', d.available <= 0);
             })
             .catch(function () { cell.textContent = '?'; });
     }
 
-    function addRow(productId) {
+    function addRow(productId, unitId) {
         const fragment = template.content.cloneNode(true);
         tbody.appendChild(fragment);
         const tr = tbody.lastElementChild;
         if (productId) tr.querySelector('.product-select').value = productId;
+        fillUnits(tr, unitId || '');
         reindex();
         filterLocations();
         refreshAvailable(tr);
@@ -102,7 +137,11 @@
     tbody.addEventListener('input', updateTotal);
 
     tbody.addEventListener('change', function (e) {
-        if (e.target.matches('.product-select')) refreshAvailable(e.target.closest('tr'));
+        if (e.target.matches('.product-select')) {
+            const tr = e.target.closest('tr');
+            fillUnits(tr, '');
+            refreshAvailable(tr);
+        }
     });
 
     document.querySelectorAll('select[id$="WarehouseId"]').forEach(function (sel) {
@@ -119,27 +158,40 @@
         const code = quickAdd.value.trim().toLowerCase();
         if (!code) return;
 
+        let productId = null, unitId = '';
         const option = Array.from(template.content.querySelectorAll('.product-select option')).find(function (o) {
             return (o.dataset.sku || '').toLowerCase() === code || (o.dataset.barcode || '').toLowerCase() === code;
         });
-        if (!option) {
+        if (option) productId = option.value;
+        else {
+            Object.keys(unitsByProduct).some(function (pid) {
+                const u = unitsByProduct[pid].find(function (x) { return (x.barcode || '').toLowerCase() === code; });
+                if (u) { productId = pid; unitId = String(u.id); }
+                return !!u;
+            });
+        }
+        if (!productId) {
             quickAdd.classList.add('is-invalid');
             return;
         }
         quickAdd.classList.remove('is-invalid');
 
-        let tr = rows().find(function (r) { return r.querySelector('.product-select').value === option.value; });
+        const unitSelect = function (r) { return r.querySelector('.unit-select'); };
+        let tr = rows().find(function (r) {
+            return r.querySelector('.product-select').value === productId && (!unitSelect(r) || unitSelect(r).value === unitId);
+        });
         if (tr) {
             const qty = tr.querySelector('.qty-input');
             qty.value = (parseFloat(qty.value) || 0) + 1;
         } else {
-            tr = addRow(option.value);
+            tr = addRow(productId, unitId);
             tr.querySelector('.qty-input').value = 1;
         }
         updateTotal();
         quickAdd.value = '';
     });
 
+    rows().forEach(function (tr) { fillUnits(tr); });
     reindex();
     filterLocations();
     rows().forEach(refreshAvailable);

@@ -92,6 +92,7 @@ public class StockService(AppDbContext db)
         var lines = await db.GoodsReceiptLines.Where(l => l.ReceiptId == id).OrderBy(l => l.Id).ToListAsync();
         if (lines.Count == 0)
             throw new BusinessException("Phiếu chưa có dòng hàng nào.");
+        await EnsurePeriodOpenAsync(r.ReceiptDate);
         await EnsureNotLockedByCountAsync(r.WarehouseId, lines.Select(l => (l.ProductId, l.LocationId)));
 
         // Khóa tồn kho của các mặt hàng TRƯỚC khi đọc giá vốn để số liệu không bị thay đổi giữa chừng
@@ -113,9 +114,12 @@ public class StockService(AppDbContext db)
 
             // Giá vốn bình quân gia quyền trên toàn bộ tồn của mặt hàng (mọi kho)
             var currentQty = rows.Sum(x => x.QtyOnHand);
-            var newQty = currentQty + line.Qty;
+            // Quy về đơn vị cơ bản: số lượng × hệ số, đơn giá ÷ hệ số
+            var baseQty = line.BaseQty;
+            var baseCost = line.ConversionRate == 0 ? line.UnitCost : Math.Round(line.UnitCost / line.ConversionRate, 4);
+            var newQty = currentQty + baseQty;
             if (newQty > 0)
-                product.AvgCost = Math.Round((currentQty * product.AvgCost + line.Qty * line.UnitCost) / newQty, 4);
+                product.AvgCost = Math.Round((currentQty * product.AvgCost + baseQty * baseCost) / newQty, 4);
 
             var row = rows.FirstOrDefault(x =>
                 x.WarehouseId == r.WarehouseId && x.LocationId == line.LocationId && x.LotId == lotId);
@@ -132,7 +136,7 @@ public class StockService(AppDbContext db)
                 rows.Add(row);
             }
 
-            row.QtyOnHand += line.Qty;
+            row.QtyOnHand += baseQty;
             row.UpdatedAt = DateTime.UtcNow;
 
             db.InventoryTransactions.Add(new InventoryTransaction
@@ -147,8 +151,8 @@ public class StockService(AppDbContext db)
                 RefId = r.Id,
                 RefLineId = line.Id,
                 RefNo = r.ReceiptNo,
-                QtyChange = line.Qty,
-                UnitCost = line.UnitCost,
+                QtyChange = baseQty,
+                UnitCost = baseCost,
                 CreatedById = userId
             });
         }
@@ -228,7 +232,7 @@ public class StockService(AppDbContext db)
                 .ThenBy(s => s.Id)
                 .ToList();
 
-            var remaining = line.Qty;
+            var remaining = line.BaseQty;
             foreach (var row in candidates)
             {
                 var take = Math.Min(row.QtyOnHand - row.QtyReserved, remaining);
@@ -281,6 +285,7 @@ public class StockService(AppDbContext db)
             .Where(a => lineIds.Contains(a.IssueLineId))
             .OrderBy(a => a.Id)
             .ToListAsync();
+        await EnsurePeriodOpenAsync(issue.IssueDate);
         await EnsureNotLockedByCountAsync(issue.WarehouseId,
             allocations.Select(a => (rowsById[a.InventoryId].ProductId, rowsById[a.InventoryId].LocationId)));
 
@@ -379,6 +384,15 @@ public class StockService(AppDbContext db)
     /// Chặn ghi sổ khi một đợt kiểm kê đang mở bao trùm hàng/vị trí liên quan
     /// (đợt kiểm kê đã chốt số sổ sách nên tồn trong phạm vi không được thay đổi).
     /// </summary>
+    internal async Task EnsurePeriodOpenAsync(DateTime docDate)
+    {
+        var lastEnd = await db.ClosedPeriods.OrderByDescending(p => p.PeriodEnd).Select(p => (DateTime?)p.PeriodEnd).FirstOrDefaultAsync();
+        if (lastEnd != null && docDate.Date <= lastEnd.Value)
+            throw new BusinessException(
+                $"Sổ kho đã khóa tới hết ngày {Fmt.Date(lastEnd)}. Chứng từ ngày {Fmt.Date(docDate)} không ghi sổ được; " +
+                "hãy đổi ngày chứng từ sang kỳ đang mở hoặc nhờ quản trị mở lại sổ.");
+    }
+
     internal async Task EnsureNotLockedByCountAsync(int warehouseId, IEnumerable<(int ProductId, int? LocationId)> items)
     {
         var counts = await db.StockCounts

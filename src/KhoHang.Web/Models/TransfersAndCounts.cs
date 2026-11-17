@@ -79,6 +79,17 @@ public class StockTransferLine
 
     public decimal Qty { get; set; }
 
+    /// <summary>Đơn vị tính trên dòng phiếu; null = đơn vị cơ bản của mặt hàng.</summary>
+    public int? UnitId { get; set; }
+    public Unit? Unit { get; set; }
+
+    /// <summary>Số đơn vị cơ bản trong 1 đơn vị của dòng, chốt khi lưu phiếu.</summary>
+    public decimal ConversionRate { get; set; } = 1;
+
+    /// <summary>Số lượng quy về đơn vị cơ bản (dùng cho mọi tính toán tồn kho).</summary>
+    [System.ComponentModel.DataAnnotations.Schema.NotMapped]
+    public decimal BaseQty => Qty * ConversionRate;
+
     public List<StockTransferAllocation> Allocations { get; set; } = new();
 }
 

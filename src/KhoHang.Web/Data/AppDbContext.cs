@@ -9,6 +9,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<Category> Categories => Set<Category>();
     public DbSet<Unit> Units => Set<Unit>();
     public DbSet<Product> Products => Set<Product>();
+    public DbSet<ProductUnit> ProductUnits => Set<ProductUnit>();
     public DbSet<Warehouse> Warehouses => Set<Warehouse>();
     public DbSet<Location> Locations => Set<Location>();
     public DbSet<Supplier> Suppliers => Set<Supplier>();
@@ -28,6 +29,9 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<StockCountLine> StockCountLines => Set<StockCountLine>();
     public DbSet<StockAdjustment> StockAdjustments => Set<StockAdjustment>();
     public DbSet<StockAdjustmentLine> StockAdjustmentLines => Set<StockAdjustmentLine>();
+    public DbSet<UserWarehouse> UserWarehouses => Set<UserWarehouse>();
+    public DbSet<ClosedPeriod> ClosedPeriods => Set<ClosedPeriod>();
+    public DbSet<PeriodBalance> PeriodBalances => Set<PeriodBalance>();
     public DbSet<DocumentSequence> DocumentSequences => Set<DocumentSequence>();
 
     protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder)
@@ -51,6 +55,17 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             e.HasIndex(x => x.Barcode).IsUnique().HasFilter("[Barcode] IS NOT NULL");
             e.HasIndex(x => x.Name);
         });
+
+        mb.Entity<ProductUnit>(e =>
+        {
+            e.HasIndex(x => new { x.ProductId, x.UnitId }).IsUnique();
+            e.HasIndex(x => x.Barcode).IsUnique().HasFilter("[Barcode] IS NOT NULL");
+            e.Property(x => x.ConversionRate).HasPrecision(18, 6);
+            e.HasOne(x => x.Product).WithMany().HasForeignKey(x => x.ProductId);
+        });
+        mb.Entity<GoodsReceiptLine>().Property(x => x.ConversionRate).HasPrecision(18, 6).HasDefaultValue(1m);
+        mb.Entity<GoodsIssueLine>().Property(x => x.ConversionRate).HasPrecision(18, 6).HasDefaultValue(1m);
+        mb.Entity<StockTransferLine>().Property(x => x.ConversionRate).HasPrecision(18, 6).HasDefaultValue(1m);
 
         mb.Entity<Warehouse>().HasIndex(x => x.Code).IsUnique();
         mb.Entity<Location>().HasIndex(x => new { x.WarehouseId, x.Code }).IsUnique();
@@ -143,6 +158,22 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             e.HasOne(x => x.CreatedByUser).WithMany().HasForeignKey(x => x.CreatedById);
         });
 
+        mb.Entity<UserWarehouse>().HasKey(x => new { x.UserId, x.WarehouseId });
+
+        mb.Entity<ClosedPeriod>(e =>
+        {
+            e.HasIndex(x => x.PeriodStart).IsUnique();
+            e.Property(x => x.PeriodStart).HasColumnType("date");
+            e.Property(x => x.PeriodEnd).HasColumnType("date");
+            e.HasOne(x => x.ClosedByUser).WithMany().HasForeignKey(x => x.ClosedById);
+        });
+        mb.Entity<PeriodBalance>(e =>
+        {
+            e.Property(x => x.PeriodEnd).HasColumnType("date");
+            e.Property(x => x.Value).HasPrecision(18, 2);
+            e.HasIndex(x => new { x.PeriodEnd, x.WarehouseId, x.ProductId }).IsUnique();
+        });
+
         mb.Entity<DocumentSequence>().HasKey(x => x.Key);
 
         // Mặc định không xóa dây chuyền (tránh lỗi "multiple cascade paths" của SQL Server)
@@ -166,5 +197,9 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             .HasForeignKey(x => x.CountId).OnDelete(DeleteBehavior.Cascade);
         mb.Entity<StockAdjustmentLine>().HasOne(x => x.Adjustment).WithMany(x => x.Lines)
             .HasForeignKey(x => x.AdjustmentId).OnDelete(DeleteBehavior.Cascade);
+        mb.Entity<UserWarehouse>().HasOne(x => x.User).WithMany()
+            .HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
+        mb.Entity<ProductUnit>().HasOne(x => x.Product).WithMany()
+            .HasForeignKey(x => x.ProductId).OnDelete(DeleteBehavior.Cascade);
     }
 }

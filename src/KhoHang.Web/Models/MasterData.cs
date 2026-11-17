@@ -82,6 +82,25 @@ public class Product
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 }
 
+/// <summary>Đơn vị quy đổi của mặt hàng, ví dụ 1 thùng = 24 chai. Tồn kho luôn lưu theo đơn vị cơ bản.</summary>
+public class ProductUnit
+{
+    public int Id { get; set; }
+
+    public int ProductId { get; set; }
+    public Product? Product { get; set; }
+
+    public int UnitId { get; set; }
+    public Unit? Unit { get; set; }
+
+    /// <summary>Số đơn vị cơ bản trong 1 đơn vị này.</summary>
+    public decimal ConversionRate { get; set; }
+
+    /// <summary>Mã vạch riêng của đơn vị (ví dụ mã vạch trên thùng).</summary>
+    [MaxLength(50)]
+    public string? Barcode { get; set; }
+}
+
 public class Warehouse
 {
     public int Id { get; set; }
